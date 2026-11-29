@@ -175,6 +175,17 @@ Built on 2026-11-29, ahead of the brain, because the voice-loop test needs a kil
   - Tests deliver the `WM_HOTKEY` message directly. A real key press hasn't been tried.
 - **Token budget:** waits for the brain.
 
+## Desktop menu
+
+Built on 2026-11-29. A Tkinter window packaged with PyInstaller as `vrchat-agent.exe`. It's the main way to run the agent; the web panel stays for the command-line tools.
+
+- **Layout:** the menu is a view only. `AgentApp` (`app.py`) owns the OSC link, the movement queue, the voice loop and the kill switch, and reports through one event callback. So the brain can later run the same controller without a window.
+- **Testing:** tests drive a hidden menu against the fake VRChat. In one run the menu's buttons walked, strafed and ran 1.5 m each to within 3 cm, turned, jumped, sent the chatbox and panicked.
+- **Packaging:** a folder build, 98 MB, without the models.
+  - `vrchat-agent.exe --selftest <file>` loads speech synthesis, transcription, VRChat capture and the cable without a window. All passed.
+  - `--watchdog` makes the .exe its own watchdog, since a packaged app can't run `python -m`.
+- **Bug the self-test found:** `soundcard` refuses to load on a thread where comtypes already set up COM. It raises on `S_FALSE` and only forgives a mode change. So the voice failed whenever VRChat capture started first, which is exactly the voice loop's order. The capture module now loads soundcard first.
+
 ## Architecture
 
 ```
