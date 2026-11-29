@@ -158,6 +158,23 @@ Built and measured on 2026-11-29, offline and in VRChat on desktop.
 - **Not yet tested in game: hearing a real person.** In a private instance nobody else talks. `hear` runs live against VRChat without errors, but has only heard silence. `echo` is ready for a test with a second person.
 - **Sharing the mic:** with push-to-talk held for the agent, the user's own Voicemod mic transmits too. An agent on its own account and PC wouldn't have that.
 
+## Operator panel and kill switch
+
+Built on 2026-11-29, ahead of the brain, because the voice-loop test needs a kill switch too. `drive` and `echo` start both.
+
+- **Panel:** `http://127.0.0.1:8770`. It uses only the standard library: an HTTP server pushes Server-Sent Events.
+  - It shows the transcript (heard, said, moves, warnings), the running move and queue, and the mic state (push-to-talk held or not).
+  - It has **Stop** and **Panic** buttons.
+  - It's checked in the built-in browser: a Panic click ran the driver's panic and its line came back over the event stream.
+- **Panel security:**
+  - It listens on 127.0.0.1 only.
+  - It refuses any other `Host` header, so a web page can't reach it by DNS rebinding.
+  - Actions need `Content-Type: application/json`, which a cross-site form can't send without a preflight this server never answers.
+- **Kill switch:** a global hotkey, Ctrl+Alt+End by default (`--hotkey`). It's registered with `RegisterHotKey` and works whichever window has focus.
+  - On `echo` it also cuts the voice off mid-sentence.
+  - Tests deliver the `WM_HOTKEY` message directly. A real key press hasn't been tried.
+- **Token budget:** waits for the brain.
+
 ## Architecture
 
 ```
@@ -261,7 +278,7 @@ Each step works on its own before the next starts.
 5. **M4 Memory and personality:**
    - Per-player notes and the personality file, with "forget me" working.
 6. **M5 Panel and budget:**
-   - The local page, the kill switch and the token budget.
+   - The local page, the kill switch and the token budget. The page and kill switch are built; the budget comes with the brain.
 
 ## Open questions
 
@@ -272,3 +289,4 @@ Each step works on its own before the next starts.
 - Which local detector is good enough for VRChat's mixed avatar styles?
 - How should a voice be matched to a nameplate when several people are talking?
 - Does the voice loop hold up with real people talking: how fast are replies, and does barge-in fire too easily on noise?
+- Does Ctrl+Alt+End fire with VRChat focused (a real key press, not a test message)?
