@@ -201,11 +201,15 @@ class Body:
                 "error": round(progress - target, 1)}
 
     def walk_distance(self, metres: float, speed: float = 1.0, run: bool = False,
-                      strafe: bool = False, osc_in=None, lead: float = 0.0,
+                      strafe: bool = False, osc_in=None, decel: float = 9.6,
                       timeout: float | None = None, settle: float = 0.6,
                       stall_speed: float = 0.3, stall_time: float = 0.5) -> dict:
         """Walk `metres` forward (+) or back (-), or right/left with
         `strafe`, adding up VRChat's VelocityX/Z as they arrive.
+
+        It lets go early by the braking distance v^2 / (2 * decel): VRChat
+        slows the avatar at about 9.6 m/s^2 after release (measured: 0.47 m
+        coast from 3 m/s walking, 0.1 m from 1.33 m/s, 0.83 m from 4 m/s).
 
         Stops early and reports `blocked` when speed stays under
         `stall_speed` m/s for `stall_time` s after the first half second
@@ -241,7 +245,7 @@ class Body:
                             break
                     else:
                         slow_since = None
-                if dist + v * lead >= target or now - t0 > timeout:
+                if dist + v * v / (2 * decel) >= target or now - t0 > timeout:
                     break
                 time.sleep(0.003)
         finally:

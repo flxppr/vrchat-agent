@@ -15,7 +15,8 @@ class FakeVRChat:
 
     - LookHorizontal v  -> AngularY = v * deg_per_s
     - Vertical/Horizontal -> VelocityZ/VelocityX = axis * walk speed
-      (run speed while Run is held), and VelocityMagnitude
+      (run speed while Run is held), and VelocityMagnitude; after release
+      it brakes at 9.6 m/s^2, like VRChat
     - `wall_after` metres of walking -> velocity drops to 0 (blocked)
     - a Voice press (0 -> 1) toggles MuteSelf, like VRChat's toggle mode
     """
@@ -47,6 +48,7 @@ class FakeVRChat:
         last = {}
         dt = 1 / 60
         voice_was = 0
+        vx_now = vz_now = 0.0
         self.reply.send_message("/avatar/parameters/MuteSelf", self.muted)
         while not self._stop.is_set():
             voice = self._in("Voice", 0)
@@ -58,6 +60,12 @@ class FakeVRChat:
             speed = self.run if self._in("Run", 0) else self.walk
             vz = self._in("Vertical") * speed
             vx = self._in("Horizontal") * speed
+            # speed up at once, brake at 9.6 m/s^2
+            cmd, now_speed = math.hypot(vx, vz), math.hypot(vx_now, vz_now)
+            if cmd < now_speed:
+                keep = max(0.0, now_speed - 9.6 * dt) / now_speed
+                vx, vz = vx_now * keep, vz_now * keep
+            vx_now, vz_now = vx, vz
             if self.wall_after is not None and self.walked >= self.wall_after:
                 vx = vz = 0.0
             self.walked += math.hypot(vx, vz) * dt
