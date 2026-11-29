@@ -191,8 +191,14 @@ def measure_chatbox(out: OscOut, intervals=(3.0, 2.0, 1.5, 1.25, 1.0, 0.75, 0.5)
     """
     results = []
     path = data_dir() / "chatbox_measure.json"
+    last_end = 0.0
     for interval in intervals:
         print(f"\n--- round: one message every {interval}s ---", flush=True)
+        ask("  Get the mirror in view, then press Enter to start this round... ")
+        wait = cooldown - (time.monotonic() - last_end)
+        if wait > 0:  # keep rounds apart so one round's limit can't spill into the next
+            print(f"  starting in {wait:.0f}s", flush=True)
+            time.sleep(wait)
         times = []
         for k in range(1, per_phase + 1):
             times.append(time.monotonic())
@@ -207,9 +213,7 @@ def measure_chatbox(out: OscOut, intervals=(3.0, 2.0, 1.5, 1.25, 1.0, 0.75, 0.5)
         results.append(row)
         print("  " + json.dumps(row), flush=True)
         path.write_text(json.dumps(results, indent=2), encoding="utf-8")
-        if interval != intervals[-1]:
-            print(f"  next round in {cooldown:.0f}s", flush=True)
-            time.sleep(cooldown)
+        last_end = time.monotonic()
     return results
 
 
