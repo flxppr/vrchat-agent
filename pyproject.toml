@@ -7,6 +7,7 @@ name = "vrchat-agent"
 version = "0.0.1"
 description = "An AI that hangs out in VRChat through its built-in OSC."
 readme = "README.md"
+license = "GPL-3.0-or-later"
 requires-python = ">=3.11"
 dependencies = [
     "python-osc>=1.9",
