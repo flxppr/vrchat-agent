@@ -157,7 +157,10 @@ class OscIn:
         return self
 
     def stop(self) -> None:
-        self._server.shutdown()
+        # shutdown() waits for serve_forever to notice, so it would hang forever on a
+        # listener that was never started
+        if self._thread.is_alive():
+            self._server.shutdown()
         self._server.server_close()
 
     def __enter__(self) -> "OscIn":

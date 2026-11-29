@@ -39,3 +39,12 @@ def test_unknown_input_rejected():
         out.axis("LookVertical", 1)
     with pytest.raises(ValueError):
         out.button("Fly", True)
+
+
+def test_stop_without_start_does_not_hang():
+    import time
+
+    listener = OscIn(port=0)
+    t0 = time.monotonic()
+    listener.stop()
+    assert time.monotonic() - t0 < 1.0
