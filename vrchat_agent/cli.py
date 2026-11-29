@@ -30,11 +30,19 @@ def cmd_strafe(args):
 
 
 def cmd_turn(args):
+    body = Body(_out(args))
+    if not args.timed:
+        osc_in = _in(args)
+        try:
+            print(json.dumps(body.turn_closed(args.degrees, osc_in, args.axis or 1.0)))
+        finally:
+            osc_in.stop()
+        return
     speeds, calibrated = turn_speeds()
     if not calibrated:
         print("warning: turn speed not calibrated yet, guessing; run `vrchat-agent measure turn`",
               file=sys.stderr)
-    seconds = Body(_out(args)).turn(args.degrees, args.axis)
+    seconds = body.turn(args.degrees, args.axis)
     print(f"held LookHorizontal for {seconds:.3f}s")
 
 
@@ -150,9 +158,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("seconds", type=float)
     s.set_defaults(fn=lambda a: Body(_out(a)).walk(a.seconds, 1.0, run=True))
 
-    s = sub.add_parser("turn", help="turn N degrees (+ right, - left), uses the calibration")
+    s = sub.add_parser("turn", help="turn N degrees (+ right, - left), watching AngularY")
     s.add_argument("degrees", type=float)
-    s.add_argument("--axis", type=float, default=None, help="axis value to turn at (0-1)")
+    s.add_argument("--axis", type=float, default=None, help="axis value to turn at (0.55-1)")
+    s.add_argument("--timed", action="store_true",
+                   help="open loop: hold for degrees / calibrated speed instead")
     s.set_defaults(fn=cmd_turn)
 
     s = sub.add_parser("look", help="hold the turn axis at VALUE for N seconds")

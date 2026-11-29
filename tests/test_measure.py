@@ -78,3 +78,15 @@ def test_measure_turn_against_fake(tmp_data):
         fake.stop()
         listener.stop()
 
+
+
+def test_turn_closed_loop_against_fake():
+    listener = OscIn(port=0).start()
+    fake = FakeVRChat(reply_port=listener.port, deg_per_s=200.0)
+    try:
+        result = Body(OscOut(port=fake.port)).turn_closed(-90, listener)
+        assert result["closed_loop"]
+        assert result["final"] == pytest.approx(90, abs=12)  # degrees turned, either way
+    finally:
+        fake.stop()
+        listener.stop()

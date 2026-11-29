@@ -119,5 +119,50 @@ class Body:
         self.look(seconds, value if degrees >= 0 else -value)
         return seconds
 
+    def turn_closed(self, degrees: float, osc_in, value: float = 1.0, lead: float = 0.05,
+                    timeout: float | None = None, settle: float = 0.5) -> dict:
+        """Turn by `degrees` (+ right) watching VRChat's AngularY (deg/s,
+        same sign as the axis) and release when the running total, plus
+        `lead` seconds at the current rate, reaches the target.
+
+        Turn speed changes between sessions (202 to 286 deg/s at full axis
+        were both measured), so this beats a timed turn. Falls back to the
+        timed `turn` when no AngularY arrives in the first 0.3 s.
+        """
+        from .measure import integrate  # measure imports body; import late
+
+        target = abs(degrees)
+        sign = 1.0 if degrees >= 0 else -1.0
+        value = abs(value)
+        if timeout is None:
+            timeout = 1.0 + target / 40.0  # generous: ~40 deg/s worst case
+        t0 = time.monotonic()
+        angle = rate = 0.0
+        fell_back = False
+        try:
+            self.out.axis("LookHorizontal", sign * value)
+            while True:
+                now = time.monotonic()
+                samples = osc_in.samples("AngularY", since=t0 - 1.0)
+                if not samples and now - t0 > 0.3:
+                    fell_back = True
+                    break
+                angle = sign * integrate(samples, t0, now)
+                rate = abs(float(samples[-1][1])) if samples else 0.0
+                if angle + rate * lead >= target or now - t0 > timeout:
+                    break
+                time.sleep(0.003)
+        finally:
+            self.out.axis("LookHorizontal", 0.0)
+        released = time.monotonic()
+        if fell_back:
+            held = self.turn(degrees, value)
+            return {"target": target, "closed_loop": False, "seconds": round(held, 3)}
+        hold(settle)
+        progress = sign * integrate(osc_in.samples("AngularY", since=t0 - 1.0), t0, time.monotonic())
+        return {"target": target, "closed_loop": True, "seconds": round(released - t0, 3),
+                "at_release": round(angle, 1), "final": round(progress, 1),
+                "error": round(progress - target, 1)}
+
     def jump(self) -> None:
         self.out.tap("Jump", 0.1)
