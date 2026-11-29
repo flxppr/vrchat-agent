@@ -13,9 +13,11 @@ import queue
 import time
 from datetime import datetime
 
+from .driver import Driver
 from .ears import Ears
 from .mouth import Mouth
 from .osc import OscOut
+from .panel import start_operator
 from .speech import load_voice
 
 
@@ -48,6 +50,10 @@ def run_echo(args) -> None:
     ears = Ears(lambda text, seconds: lines.put((text, seconds)))
     ears.start()
     mouth = Mouth(out, voice, interrupt=TalkOver(ears) if not args.no_barge_in else None)
+    driver = Driver(out, None, None, mic_mode="ptt")
+    panel, hotkey = start_operator(driver, args, on_panic=mouth.cancel,
+                                   extra_state={"speaking": lambda: mouth.speaking,
+                                                "hearing": lambda: ears.talking})
     print(f"listening to VRChat, speaking into {mouth.device.name} with push-to-talk "
           f"(voice {voice.spec}). Ctrl+C to stop.", flush=True)
     try:
@@ -58,15 +64,25 @@ def run_echo(args) -> None:
             stamp = datetime.now().strftime("%H:%M:%S")
             print(f"{stamp} heard ({seconds:.1f}s): {text}", flush=True)
             reply = f"I heard you say: {text}"
+            if panel is not None:
+                panel.event("heard", text, seconds=round(seconds, 1))
+                panel.event("said", reply)
             if args.chatbox:
                 out.chat(reply[:144])
             result = mouth.say(reply)
             print(f"{stamp} said: {json.dumps(result)}", flush=True)
+            if panel is not None and result.get("cut"):
+                panel.event("info", "reply cut short: talked over or stopped")
     except KeyboardInterrupt:
         pass
     finally:
         mouth.cancel()
         out.button("Voice", False)
+        if hotkey is not None:
+            hotkey.stop()
+        if panel is not None:
+            panel.stop()
+        driver.close()
         ears.stop()
 
 

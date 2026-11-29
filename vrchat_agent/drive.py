@@ -24,15 +24,21 @@ from .osc import OscIn, OscOut
 from .oscquery import OscQuery
 
 
+PANEL = None   # the operator panel, when running
+
+
 def _report(name: str, fut: Future) -> None:
     def done(f: Future) -> None:
         exc = f.exception()
         if exc is not None:
-            print(f"  {name}: {type(exc).__name__} {exc}".rstrip(), flush=True)
+            line = f"{name}: {type(exc).__name__} {exc}".rstrip()
         elif f.result() is not None:
-            print(f"  {name}: {json.dumps(f.result())}", flush=True)
+            line = f"{name}: {json.dumps(f.result())}"
         else:
-            print(f"  {name}: done", flush=True)
+            line = f"{name}: done"
+        print("  " + line, flush=True)
+        if PANEL is not None:
+            PANEL.event("move", line)
     fut.add_done_callback(done)
 
 
@@ -60,6 +66,8 @@ def execute(driver: Driver, line: str) -> bool:
         return True
     if cmd == "say":
         print(f"  say: {len(driver.say(rest))} page(s)", flush=True)
+        if PANEL is not None:
+            PANEL.event("said", rest, via="chatbox")
         return True
 
     try:
@@ -98,6 +106,9 @@ def run_drive(args) -> None:
         watchdog.start(args.host, args.port)
     osc_in = OscIn(args.host, args.listen_port).start()
     driver = Driver(out, osc_in, OscQuery(), mic_mode=args.mic)
+    global PANEL
+    from .panel import start_operator
+    PANEL, hotkey = start_operator(driver, args)
     try:
         if args.script:
             for cmd in args.script.split(";"):
@@ -114,5 +125,9 @@ def run_drive(args) -> None:
             if not keep:
                 break
     finally:
+        if hotkey is not None:
+            hotkey.stop()
+        if PANEL is not None:
+            PANEL.stop()
         driver.close()
         osc_in.stop()

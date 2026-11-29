@@ -248,6 +248,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-watchdog", action="store_true")
     s.add_argument("--mic", choices=["ptt", "toggle"], default="ptt",
                    help="VRChat's mic mode: push to talk (default) or Toggle Mic")
+    s.add_argument("--no-panel", action="store_true", help="don't start the operator panel")
+    s.add_argument("--panel-port", type=int, default=8770)
+    s.add_argument("--hotkey", default="ctrl+alt+end",
+                   help="global kill switch, e.g. ctrl+alt+end or ctrl+shift+f12; none to turn off")
     s.set_defaults(fn=cmd_drive)
 
     s = sub.add_parser("hear", help="transcribe VRChat's own audio (not YouTube, not your mic)")
@@ -264,6 +268,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--voice", default=None, help="pocket[:name or wav] or kokoro:<voice>")
     s.add_argument("--chatbox", action="store_true", help="also post the reply to the chatbox")
     s.add_argument("--no-barge-in", action="store_true", help="don't stop when talked over")
+    s.add_argument("--no-panel", action="store_true", help="don't start the operator panel")
+    s.add_argument("--panel-port", type=int, default=8770)
+    s.add_argument("--hotkey", default="ctrl+alt+end",
+                   help="global kill switch, e.g. ctrl+alt+end or ctrl+shift+f12; none to turn off")
     s.set_defaults(fn=cmd_voice)
 
     s = sub.add_parser("listen", help="print what VRChat sends on 9001")
