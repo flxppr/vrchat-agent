@@ -13,6 +13,9 @@ dependencies = [
     "python-osc>=1.9",
     "numpy",
     "comtypes>=1.4; sys_platform == 'win32'",
+    "sherpa-onnx>=2.0.3",
+    "soundcard; sys_platform == 'win32'",
+    "onnx",
 ]
 
 [project.optional-dependencies]
