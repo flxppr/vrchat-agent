@@ -22,7 +22,7 @@ Axes take floats from -1 to 1 and go back to 0 when released. Buttons take ints:
 | Snap turn | `/input/LookLeft`, `LookRight` | button |
 | Jump | `/input/Jump` | button |
 | Run | `/input/Run` | button |
-| Mute toggle | `/input/Voice` | button |
+| Mic (push-to-talk: 1 = talking; Toggle Mic: 0 to 1 toggles) | `/input/Voice` | button |
 | Safe mode | `/input/PanicButton` | button |
 | Quick menu | `/input/QuickMenuToggleLeft`, `Right` | button |
 
@@ -45,11 +45,11 @@ Use, grab and drop are VR only.
 
 ### What OSC does not give us
 
-- **No looking up or down.** There's no vertical look axis, so the camera pitch stays wherever it is. The design keeps the camera level and works from that.
+- **Looking up or down: maybe.** The docs list no vertical look axis, but VRChat's OSCQuery tree has `/input/LookVertical`. It hasn't been checked on desktop yet. Until it is, the design keeps the camera level and works from that.
 - **No position.** Nothing tells us where we are in the world. VRChat worlds are Unity asset bundles we can't parse the way gmod-agent parses BSP maps, so there's no map. Movement is local and visual: turn toward a person, walk until they're close.
 - **No heading.** Nothing gives the direction we face, but the built-in `AngularY` parameter gives the turn rate, and that's enough to turn by an exact angle (see M0 findings).
 
-The two unknowns from the docs are answered below: input works with the window unfocused, and OSCQuery isn't needed.
+The two unknowns from the docs are answered below: input works with the window unfocused, and OSCQuery isn't needed to send or receive, though it's the way to read a value's current state.
 
 ## M0 findings
 
@@ -60,7 +60,12 @@ Measured 2026-11-29 with VRChat on desktop, in the Home world, with OSC on and t
 - VRChat sends its built-in avatar parameters on 9001 with no setup: `VelocityX/Y/Z`, `VelocityMagnitude`, `AngularY`, `Grounded`, `Upright` and the rest. A jump and a short walk produced 407 messages in about 3 seconds.
 - The same names are listed in the avatar's OSC config at `%USERPROFILE%\AppData\LocalLow\VRChat\VRChat\OSC\usr_…\Avatars\avtr_….json`.
 - The parameters are VRChat's own measure of what the body did, so the tests check movement without any screen capture.
-- **OSCQuery isn't needed.** Plain 9001 receives everything. VRChat does advertise an OSCQuery service on a random port (its log says so), which could matter later for avatar parameter discovery.
+- **OSCQuery isn't needed to send or receive.** Plain 9001 receives everything.
+- **OSCQuery is how to read current values.** OSC only sends a value when it changes, so at startup we don't know, for example, whether the mic is muted. VRChat runs an OSCQuery HTTP server on a random port:
+  - Its log names the port: `Advertising Service ... of type OSCQuery on <port>`.
+  - `GET http://127.0.0.1:<port>/avatar/parameters/MuteSelf` returns `{"TYPE": "T", "VALUE": [false]}`.
+  - The tree lists every input, avatar parameter, chatbox and camera address, with types and descriptions.
+- **`/tracking/vrsystem/head/pose` stays empty on desktop**, so it gives no position or heading there. It's probably filled in VR only.
 - VRChat only sends a parameter when it changes, and the values are coarse (`AngularY` peaks land on multiples of 8). Integrate over time; don't trust a single sample.
 
 ### Focus
@@ -97,7 +102,7 @@ Speeds in this world (`VelocityMagnitude`; worlds can set their own speeds):
 | Strafe (`Horizontal` 1) | 3.0 m/s |
 | Walk at `Vertical` 0.5 | 1.33 m/s |
 
-Since `VelocityMagnitude` is live, walking a set distance can be closed-loop the same way as turning.
+Since `VelocityMagnitude` is live, walking a set distance can be closed-loop the same way as turning (see Body below).
 
 ### Chatbox
 
@@ -116,6 +121,25 @@ Since `VelocityMagnitude` is live, walking a set distance can be closed-loop the
 - VRChat doesn't log chatbox messages and sends nothing back about them, so this can only be checked by eye or from a second account.
 - On desktop your own chatbox is only visible in a mirror, even with "show my own chatbox" on, and a message fades after a few seconds.
 
+### Body: queue, distance, stop, watchdog
+
+Built and measured in VRChat on 2026-11-29, after M0.
+
+- **Walking a set distance works.** `go` adds up `VelocityX/Z` as they arrive and lets go early by the braking distance:
+  - After release VRChat slows the avatar at about 9.6 m/s². That's 0.47 m of coasting from a 3 m/s walk, 0.1 m from 1.33 m/s and 0.83 m from a 4 m/s run.
+  - A fixed lead time was right for one speed and wrong for the others.
+  - Over 30 walks of 0.5–2 m (walk at axis 1, 0.75 and 0.5, run, strafe, both directions) the mean error was +1.5 cm and the worst 5 cm, as measured by the same velocities.
+  - The velocities are taken to be m/s. Unlike `AngularY`, nobody has checked that by eye yet.
+- **Blocked check.** A walk that stays under 0.3 m/s for 0.5 s stops and reports `blocked`. It fired once, walking toward the mirror, after 1.36 m; the cause wasn't confirmed.
+- **Stop is fast.** Every move goes through one queue (`Driver`). `stop()` drops what's queued, cancels the running step and releases everything. VRChat's velocity was under 0.3 m/s 53 ms after the call.
+- **The watchdog covers hard kills.** It's a separate process waiting on the agent's process handle. After `TerminateProcess` on a walking agent, the avatar stopped 51 ms later.
+- **The mic depends on VRChat's mic mode.** `/input/Voice` describes itself in OSCQuery: in Toggle Mic, a 0 to 1 change toggles; in push-to-talk, 1 = talking and 0 = muted.
+  - The test account is on push-to-talk, so three test presses briefly *opened* the mic instead of muting it.
+  - So panic and release-all always send Voice 0, which is safe in both modes.
+  - The check-first toggle press (read `MuteSelf` and press only if it's unmuted) runs only with `--mic toggle`, and it's untested in VRChat.
+  - Push-to-talk also suits the agent: hold Voice while speaking.
+- **Long chatbox replies** are split into pages of up to 144 characters and 9 lines on word boundaries. Each page stays up for about 14 characters a second (2–10 s).
+
 ## Architecture
 
 ```
@@ -133,7 +157,7 @@ Since `VelocityMagnitude` is live, walking a set distance can be closed-loop the
 
 ### Modules
 
-- **`osc`:** A thin sender and listener. Buttons are always released, and axes go back to 0, including after a crash: on exit, a watchdog sends zeros.
+- **`osc`:** A thin sender and listener. Buttons are always released, and axes go back to 0, including after a crash: on exit and on Ctrl+C the process sends zeros, and after a hard kill a watchdog process does.
 - **`body`:**
   - Moves in steps: walk N seconds, turn N degrees (closed loop on `AngularY`, since turn speed drifts), run, jump.
   - Social moves are built from those steps: approach, face, back off, follow, wander.
@@ -145,7 +169,7 @@ Since `VelocityMagnitude` is live, walking a set distance can be closed-loop the
   - TTS, then optional RVC voice conversion, out to the virtual cable that VRChat uses as its mic.
   - Lines are streamed in sentence chunks, so it starts talking before the whole reply is synthesized.
   - It stops when someone talks over it.
-  - It controls `/input/Voice`, so it's only unmuted while speaking.
+  - It holds `/input/Voice` in push-to-talk mode, so it's only unmuted while speaking.
 - **`echo`:** Removes our own voice from what the ears hear: VRChat plays our mic back to other players, and the monitor copy reaches our speakers.
 - **`eyes`:**
   - Window capture through Windows Graphics Capture, which works in the background.
@@ -218,7 +242,9 @@ Each step works on its own before the next starts.
 ## Open questions
 
 - Why does turn speed change between runs (frame rate?), and does walk speed change with it? Closed loop works around it either way.
-- Does a crash leave an axis held? `release_all` runs on exit, Ctrl+C and console close, but not on a hard kill; a separate watchdog process would cover that.
+- Does `/input/LookVertical` tilt the camera on desktop?
+- Are `VelocityX/Z` real metres per second? Turning was checked by eye; walking hasn't been.
+- Does the check-first mute press work for an account in Toggle Mic mode?
 - Which local detector is good enough for VRChat's mixed avatar styles?
 - How should a voice be matched to a nameplate when several people are talking?
 - License: GPL-3.0 to match gmod-agent, or something else?
