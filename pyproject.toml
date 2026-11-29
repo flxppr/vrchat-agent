@@ -26,3 +26,6 @@ vrchat-agent = "vrchat_agent.cli:main"
 
 [tool.setuptools]
 packages = ["vrchat_agent"]
+
+[tool.setuptools.package-data]
+vrchat_agent = ["web/*"]
