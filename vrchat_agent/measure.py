@@ -181,31 +181,35 @@ def measure_focus(out: OscOut, osc_in: OscIn, cycles: int = 6, gap: float = 4.0,
 
 def measure_chatbox(out: OscOut, intervals=(3.0, 2.0, 1.5, 1.25, 1.0, 0.75, 0.5),
                     per_phase: int = 5, cooldown: float = 10.0, ask=input) -> list[dict]:
-    """Send numbered messages at shrinking intervals; the operator reports
-    what the chatbox showed. Needs someone watching (a mirror or a second
-    account), because VRChat sends nothing back about the chatbox."""
+    """Send numbered messages at shrinking intervals; after each round the
+    operator answers one question: does the chatbox show the last one?
+
+    A rate limit drops messages, so the round's last message never shows
+    (or shows late). Needs someone watching (a mirror or a second account),
+    because VRChat sends nothing back about the chatbox and doesn't log it.
+    Results are saved after every round, so stopping early keeps them.
+    """
     results = []
-    run = datetime.now().strftime("%H%M%S")
+    path = data_dir() / "chatbox_measure.json"
     for interval in intervals:
-        print(f"\n--- every {interval}s: {per_phase} messages ---", flush=True)
+        print(f"\n--- round: one message every {interval}s ---", flush=True)
         times = []
         for k in range(1, per_phase + 1):
             times.append(time.monotonic())
-            out.chat(f"rate {interval}s  msg {k}/{per_phase}  [{run}]")
-            print(f"  sent {k}/{per_phase}", flush=True)
+            out.chat(f"{interval}s test  {k}/{per_phase}")
             if k < per_phase:
                 hold(interval)
-        print("  phase done (nothing more is sent now)", flush=True)
         time.sleep(3.0)
-        last = ask("  Which msg number is showing now? (1-5, 0 = none from this phase): ").strip()
-        skipped = ask("  Did you see any number get skipped? (y/n/?): ").strip().lower()
-        late = ask("  Did it keep changing after 'phase done'? (y/n/?): ").strip().lower()
-        results.append({"interval": interval, "sent": per_phase, "last_shown": last,
-                        "skipped": skipped, "kept_changing": late,
-                        "actual_gaps": [round(b - a, 3) for a, b in zip(times, times[1:])]})
-        print(f"  waiting {cooldown}s before the next phase", flush=True)
-        time.sleep(cooldown)
-    (data_dir() / "chatbox_measure.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+        answer = ask(f"  Does the chatbox say '{interval}s test  {per_phase}/{per_phase}'? "
+                     "(y / n / ? can't see): ").strip().lower()
+        row = {"interval": interval, "sent": per_phase, "last_shown": answer,
+               "actual_gaps": [round(b - a, 3) for a, b in zip(times, times[1:])]}
+        results.append(row)
+        print("  " + json.dumps(row), flush=True)
+        path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+        if interval != intervals[-1]:
+            print(f"  next round in {cooldown:.0f}s", flush=True)
+            time.sleep(cooldown)
     return results
 
 
