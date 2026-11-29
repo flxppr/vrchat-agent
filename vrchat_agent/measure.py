@@ -74,7 +74,7 @@ def probe(out: OscOut, osc_in: OscIn, wait: float = 2.0) -> dict:
 
 # ---------------------------------------------------------------- turn
 
-def measure_turn(out: OscOut, osc_in: OscIn, values=(0.25, 0.5, 1.0),
+def measure_turn(out: OscOut, osc_in: OscIn, values=(0.6, 0.8, 1.0),
                  durations=(1.0, 3.0), reps: int = 2, save: bool = True) -> dict:
     """Hold LookHorizontal and integrate AngularY.
 
@@ -92,6 +92,7 @@ def measure_turn(out: OscOut, osc_in: OscIn, values=(0.25, 0.5, 1.0),
             angles = []
             for _ in range(reps):
                 _settle(osc_in, "AngularY")
+                fg = foreground_process()
                 t0 = time.monotonic()
                 body.look(seconds, sign * value)
                 t1 = time.monotonic()
@@ -100,7 +101,7 @@ def measure_turn(out: OscOut, osc_in: OscIn, values=(0.25, 0.5, 1.0),
                 samples = osc_in.samples("AngularY", since=t0 - 1.0)
                 angle = integrate(samples, t0, t2)
                 angles.append(sign * angle)
-                rows.append({"value": value, "seconds": seconds, "held": round(t1 - t0, 4),
+                rows.append({"value": value, "seconds": seconds, "foreground": fg, "held": round(t1 - t0, 4),
                              "angle": round(sign * angle, 2), "samples": len(samples),
                              "peak": round(peak(samples), 2)})
                 sign = -sign

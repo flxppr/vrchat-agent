@@ -101,7 +101,10 @@ def cmd_measure(args):
         if args.what == "probe":
             print(json.dumps(measure.probe(out, osc_in), indent=2))
         elif args.what == "turn":
-            report = measure.measure_turn(out, osc_in, reps=args.reps)
+            values = tuple(float(v) for v in args.values.split(","))
+            durations = tuple(float(v) for v in args.durations.split(","))
+            report = measure.measure_turn(out, osc_in, values=values, durations=durations,
+                                          reps=args.reps, save=not args.no_save)
             if not report["ok"]:
                 print("no AngularY came back: is OSC enabled in VRChat?", file=sys.stderr)
             print(json.dumps({k: report[k] for k in ("foreground", "results", "rows")}, indent=2))
@@ -178,6 +181,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("measure", help="M0 tests: probe, turn, focus, chatbox")
     s.add_argument("what", choices=["probe", "turn", "focus", "chatbox"])
     s.add_argument("--reps", type=int, default=2, help="turn: repeats per setting")
+    s.add_argument("--values", default="0.6,0.8,1.0", help="turn: axis values, comma separated")
+    s.add_argument("--durations", default="1,3", help="turn: hold times in seconds (two)")
+    s.add_argument("--no-save", action="store_true", help="turn: don't save the calibration")
     s.add_argument("--cycles", type=int, default=6, help="focus: number of cycles")
     s.add_argument("--gap", type=float, default=4.0, help="focus: seconds between cycles")
     s.add_argument("--no-chat", action="store_true", help="focus: skip the chatbox line")
