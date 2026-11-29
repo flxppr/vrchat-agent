@@ -1,45 +1,15 @@
 """Measurement tests against a fake VRChat (no game needed)."""
 
-import threading
 import time
 
 import pytest
-from pythonosc.udp_client import SimpleUDPClient
 
 from vrchat_agent import body as body_mod
 from vrchat_agent.body import Body
 from vrchat_agent.measure import integrate, measure_turn
 from vrchat_agent.osc import OscIn, OscOut
 
-
-class FakeVRChat:
-    """Receives our input on its own port and answers like VRChat would:
-    while LookHorizontal = v it reports AngularY = v * deg_per_s at 60 Hz."""
-
-    def __init__(self, reply_port: int, deg_per_s: float = 120.0):
-        self.inbox = OscIn(port=0).start()
-        self.port = self.inbox.port
-        self.reply = SimpleUDPClient("127.0.0.1", reply_port)
-        self.deg_per_s = deg_per_s
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._loop, daemon=True)
-        self._thread.start()
-
-    def _loop(self):
-        last = None
-        while not self._stop.is_set():
-            entry = self.inbox.latest.get("/input/LookHorizontal")
-            v = entry[1][0] if entry else 0.0
-            angular = v * self.deg_per_s
-            if angular != last:
-                self.reply.send_message("/avatar/parameters/AngularY", float(angular))
-                last = angular
-            time.sleep(1 / 60)
-
-    def stop(self):
-        self._stop.set()
-        self._thread.join()
-        self.inbox.stop()
+from .fake import FakeVRChat
 
 
 @pytest.fixture
@@ -77,7 +47,6 @@ def test_measure_turn_against_fake(tmp_data):
     finally:
         fake.stop()
         listener.stop()
-
 
 
 def test_turn_closed_loop_against_fake():
