@@ -15,29 +15,8 @@ from datetime import datetime
 
 from .body import Body, data_dir, hold, load_calibration, save_calibration
 from .osc import OscIn, OscOut
+from .series import integrate, peak  # noqa: F401  (integrate is re-exported)
 from .winfocus import foreground_process
-
-
-def integrate(samples: list[tuple[float, float]], t0: float, t1: float,
-              start_value: float = 0.0) -> float:
-    """Integral of a sampled signal over [t0, t1], holding each value until
-    the next sample (VRChat only sends a parameter when it changes)."""
-    total = 0.0
-    value, t = start_value, t0
-    for ts, v in samples:
-        if ts <= t0:
-            value = float(v)
-            continue
-        if ts >= t1:
-            break
-        total += value * (ts - t)
-        value, t = float(v), ts
-    total += value * (t1 - t)
-    return total
-
-
-def peak(samples: list[tuple[float, float]]) -> float:
-    return max((abs(float(v)) for _, v in samples), default=0.0)
 
 
 def _settle(osc_in: OscIn, name: str, quiet: float = 0.3, timeout: float = 3.0) -> None:
