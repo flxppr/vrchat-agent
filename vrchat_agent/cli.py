@@ -99,6 +99,13 @@ def cmd_panic(args):
     driver.close()
 
 
+def cmd_voice(args):
+    from . import voiceloop
+
+    {"echo": voiceloop.run_echo, "hear": voiceloop.run_hear,
+     "speak": voiceloop.run_speak}[args.cmd](args)
+
+
 def cmd_drive(args):
     from .drive import run_drive
 
@@ -242,6 +249,22 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--mic", choices=["ptt", "toggle"], default="ptt",
                    help="VRChat's mic mode: push to talk (default) or Toggle Mic")
     s.set_defaults(fn=cmd_drive)
+
+    s = sub.add_parser("hear", help="transcribe VRChat's own audio (not YouTube, not your mic)")
+    s.add_argument("--seconds", type=float, default=0, help="stop after N seconds")
+    s.set_defaults(fn=cmd_voice)
+
+    s = sub.add_parser("speak", help="say a line into VRChat's mic with push-to-talk")
+    s.add_argument("text", nargs="+")
+    s.add_argument("--voice", default=None, help="pocket[:name or wav] or kokoro:<voice>")
+    s.add_argument("--no-ptt", action="store_true", help="play into the cable without pressing Voice")
+    s.set_defaults(fn=cmd_voice)
+
+    s = sub.add_parser("echo", help="voice loop test: answer every line with 'I heard you say ...'")
+    s.add_argument("--voice", default=None, help="pocket[:name or wav] or kokoro:<voice>")
+    s.add_argument("--chatbox", action="store_true", help="also post the reply to the chatbox")
+    s.add_argument("--no-barge-in", action="store_true", help="don't stop when talked over")
+    s.set_defaults(fn=cmd_voice)
 
     s = sub.add_parser("listen", help="print what VRChat sends on 9001")
     s.add_argument("--filter", default="", help="only addresses containing this")
