@@ -1,0 +1,158 @@
+# Design
+
+How vrchat-agent should work, what VRChat gives us to build on, and the order to build it in.
+
+## What VRChat gives us
+
+VRChat has OSC built in. These facts come from docs.vrchat.com, in pages last updated 2025-11-13.
+
+- **Ports:** VRChat receives on `9000` and sends on `9001`. The launch option `--osc=inPort:senderIP:outPort` overrides them; the default is `--osc=9000:127.0.0.1:9001`.
+- **Turning it on:** Action Menu > OSC > Enabled.
+
+### Input (we send to 9000)
+
+Axes take floats from -1 to 1 and go back to 0 when released. Buttons take ints: 1 for pressed, 0 for released, and they have to be reset to 0.
+
+| Use | Address | Type |
+|---|---|---|
+| Walk forward/back | `/input/Vertical` | axis |
+| Strafe | `/input/Horizontal` | axis |
+| Turn | `/input/LookHorizontal` | axis |
+| Step in one direction | `/input/MoveForward`, `MoveBackward`, `MoveLeft`, `MoveRight` | button |
+| Snap turn | `/input/LookLeft`, `LookRight` | button |
+| Jump | `/input/Jump` | button |
+| Run | `/input/Run` | button |
+| Mute toggle | `/input/Voice` | button |
+| Safe mode | `/input/PanicButton` | button |
+| Quick menu | `/input/QuickMenuToggleLeft`, `Right` | button |
+
+Use, grab and drop are VR only.
+
+### Chatbox
+
+- `/chatbox/input s b n`
+  - `s` is the text.
+  - `b` set to true sends it now; false opens the keyboard with the text.
+  - `n` set to false skips the notification sound.
+  - The limit is 144 characters and 9 lines.
+- `/chatbox/typing b` turns the typing indicator on or off.
+- The docs give no rate limit. Measure it, and stay at about one message every 2 seconds until then.
+
+### Output (we listen on 9001)
+
+- `/avatar/change` carries the avatar ID when our avatar loads.
+- `/avatar/parameters/<name>` carries parameter values as they change.
+
+### What OSC does not give us
+
+- **No looking up or down.** There's no vertical look axis, so the camera pitch stays wherever it is. The design keeps the camera level and works from that.
+- **No position.** Nothing tells us where we are in the world. VRChat worlds are Unity asset bundles we can't parse the way gmod-agent parses BSP maps, so there's no map. Movement is local and visual: turn toward a person, walk until they're close.
+- **Unknown: input with the window unfocused.** The docs don't say. Test this first, because focus loss was gmod-agent's worst failure.
+- **Unknown: OSCQuery.** The pages don't mention it. Check whether it's needed for parameter discovery.
+
+## Architecture
+
+```
+            VRChat
+   audio out  window  OSC 9001        OSC 9000   mic in
+      |         |        |              ^          ^
+      v         v        v              |          |
+    ears      eyes    avatar-in       body       mouth
+      \         |        /              ^          ^
+       \        v       /               |          |
+        +--> events -->+---> brain ---> actions ---+
+                             |  ^
+                     memory  |  | operator panel
+```
+
+### Modules
+
+- **`osc`:** A thin sender and listener. Buttons are always released, and axes go back to 0, including after a crash: on exit, a watchdog sends zeros.
+- **`body`:**
+  - Moves in timed steps: walk N seconds, turn N degrees (calibrate turn speed per session), run, jump.
+  - Social moves are built from those steps: approach, face, back off, follow, wander.
+  - All movement goes through one queue, so the panic stop can clear it.
+- **`ears`:**
+  - Loopback capture of the VRChat output device, voice activity detection, local speech-to-text.
+  - Every line is tagged with the speaker's name when the eyes can match it to a talking nameplate.
+- **`mouth`:**
+  - TTS, then optional RVC voice conversion, out to the virtual cable that VRChat uses as its mic.
+  - Lines are streamed in sentence chunks, so it starts talking before the whole reply is synthesized.
+  - It stops when someone talks over it.
+  - It controls `/input/Voice`, so it's only unmuted while speaking.
+- **`echo`:** Removes our own voice from what the ears hear: VRChat plays our mic back to other players, and the monitor copy reaches our speakers.
+- **`eyes`:**
+  - Window capture through Windows Graphics Capture, which works in the background.
+  - Local detection of players and nameplates, with OCR on the names.
+  - VRChat's speaking indicator marks who is talking.
+  - Runs a few times a second and sends no images to Claude unless the brain asks for one.
+- **`avatar`:**
+  - Reads `/avatar/change` and parameter echoes, and writes `Mood`, `Emote` and `Talking`.
+  - Ships a prefab and an expression menu, so any avatar can take part.
+- **`brain`:**
+  - Wakes on events: someone spoke to it, someone new arrived, it was asked to do something, or a silence ran long.
+  - Returns at most one line to say (or a chatbox line), one movement intent and one expression.
+  - Keeps nothing running between events.
+- **`memory`:**
+  - A note per player (keyed by display name): what they talked about and anything they asked to be remembered or forgotten.
+  - A personality file sets the voice and limits.
+- **`panel`:**
+  - A localhost page with the live transcript, the queued line, current intent, token spend, and a kill switch.
+  - A global hotkey also works as a kill switch.
+
+### Keeping it cheap
+
+gmod-agent ran three models nonstop on screenshots, and the bill showed it. Here:
+
+- The brain runs only on events. Idle behaviour (wander, look around, face whoever talks) is plain code.
+- The default chat model is a small one (Haiku class), with an option for a bigger one.
+- Vision stays local. A screenshot goes to Claude only when the brain asks "what am I looking at".
+- There's an hourly token budget. The agent goes quiet and wanders when it runs out, and the panel shows the spend.
+
+## Rules
+
+- Use a separate VRChat account. Its name and status say it's an AI.
+- Read VRChat's Terms of Service and Community Guidelines on bots and automation before going public with it. The OSC docs don't cover this.
+- Keep transcripts only, never raw audio. Delete them after 7 days by default.
+- Saying "leave me alone", "stop following me" or "forget me" works, and the memory note for that person is deleted.
+- Don't follow someone who walks away. Leave a group that has gone quiet.
+- Put a content filter on what it says. Its personality file has hard limits.
+
+## Reuse from gmod-agent
+
+These parts of gmod-agent's audio stack can be reused:
+
+- the Windows loopback capture and echo canceller (`audio_win.py`)
+- the speech-to-text pipeline
+- Pocket TTS and Kokoro voices
+- RVC voice conversion
+
+gmod-agent is GPL-3.0 and belongs to 360900. Copying its code means this repo has to be GPL-3.0 too, or we need their OK to relicense.
+
+## Build order
+
+Each step works on its own before the next starts.
+
+1. **M0 Body (no AI, no tokens):**
+   - Write the OSC sender and listener and a CLI to walk, turn, jump, run and post to the chatbox.
+   - Measure turn speed and the chatbox rate limit.
+   - Answer the focus question.
+2. **M1 Voice loop:**
+   - Ears, mouth and echo, plus a fixed reply ("I heard you say ...") to prove the loop end to end.
+   - Then connect the brain, on events only.
+3. **M2 Eyes:**
+   - Detect players and read nameplates, find who's talking, turn to face them, walk up.
+4. **M3 Avatar:**
+   - Build the parameter set and prefab; have expressions follow what's being said.
+5. **M4 Memory and personality:**
+   - Per-player notes and the personality file, with "forget me" working.
+6. **M5 Panel and budget:**
+   - The local page, the kill switch and the token budget.
+
+## Open questions
+
+- Does OSC input work while VRChat is unfocused? M0 answers this.
+- What is the chatbox rate limit?
+- Which local detector is good enough for VRChat's mixed avatar styles?
+- How should a voice be matched to a nameplate when several people are talking?
+- License: GPL-3.0 to match gmod-agent, or something else?
