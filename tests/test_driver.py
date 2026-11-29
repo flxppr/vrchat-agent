@@ -17,10 +17,10 @@ def rig():
     listener = OscIn(port=0).start()
     fakes = []
 
-    def make(**kw):
+    def make(mic_mode="toggle", **kw):
         fake = FakeVRChat(reply_port=listener.port, **kw)
         fakes.append(fake)
-        driver = Driver(OscOut(port=fake.port), listener)
+        driver = Driver(OscOut(port=fake.port), listener, mic_mode=mic_mode)
         return fake, driver
 
     yield make
@@ -76,9 +76,20 @@ def test_panic_never_unmutes(rig):
 
 def test_panic_leaves_voice_alone_when_state_unknown():
     sink = OscIn(port=0).start()
-    d = Driver(OscOut(port=sink.port), osc_in=None, query=None)
+    d = Driver(OscOut(port=sink.port), osc_in=None, query=None, mic_mode="toggle")
     assert d.panic()["mute"].startswith("unknown")
     time.sleep(0.1)
-    assert "/input/Voice" not in sink.latest
+    # only the release-all zero, never a press
+    assert [a for _, a in sink.history["/input/Voice"]] == [(0,)]
+    d.close()
+    sink.stop()
+
+
+def test_panic_in_push_to_talk_only_releases():
+    sink = OscIn(port=0).start()
+    d = Driver(OscOut(port=sink.port), osc_in=None, query=None)  # ptt is the default
+    assert d.panic()["mute"] == "push-to-talk released"
+    time.sleep(0.1)
+    assert all(a == (0,) for _, a in sink.history["/input/Voice"])
     d.close()
     sink.stop()

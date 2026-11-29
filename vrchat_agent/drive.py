@@ -97,7 +97,7 @@ def run_drive(args) -> None:
         from . import watchdog
         watchdog.start(args.host, args.port)
     osc_in = OscIn(args.host, args.listen_port).start()
-    driver = Driver(out, osc_in, OscQuery())
+    driver = Driver(out, osc_in, OscQuery(), mic_mode=args.mic)
     try:
         if args.script:
             for cmd in args.script.split(";"):

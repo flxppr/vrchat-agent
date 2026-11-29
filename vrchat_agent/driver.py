@@ -4,10 +4,14 @@ Steps run one at a time on a worker thread. `stop()` drops everything
 queued, cancels the running step and releases every input. `panic()` does
 the same, clears the chatbox queue and mutes the mic.
 
-Muting needs care: /input/Voice is a toggle, so pressing it blindly could
-*unmute*. The driver reads MuteSelf first (OSCQuery, else the last OSC
-echo) and only presses Voice when it knows the mic is on, then checks that
-it went off.
+What /input/Voice does depends on VRChat's mic mode (its OSCQuery
+description says so):
+
+- Push to Talk (the default here, and what the agent wants: hold to speak):
+  1 = mic open, 0 = muted. Muting is sending 0, which is always safe.
+- Toggle Mic: a 0 -> 1 change toggles, so pressing blindly could *unmute*.
+  The driver reads MuteSelf first (OSCQuery, else the last OSC echo), only
+  presses when it knows the mic is on, and checks that it went off.
 """
 
 from __future__ import annotations
@@ -26,7 +30,10 @@ from .oscquery import OscQuery
 
 class Driver:
     def __init__(self, out: OscOut, osc_in: OscIn | None = None,
-                 query: OscQuery | None = None):
+                 query: OscQuery | None = None, mic_mode: str = "ptt"):
+        if mic_mode not in ("ptt", "toggle"):
+            raise ValueError("mic_mode is 'ptt' or 'toggle'")
+        self.mic_mode = mic_mode
         self.out = out
         self.osc_in = osc_in
         self.query = query
@@ -114,6 +121,9 @@ class Driver:
         return None
 
     def mute(self, wait: float = 1.0) -> str:
+        if self.mic_mode == "ptt":
+            self.out.button("Voice", False)
+            return "push-to-talk released"
         state = self.muted()
         if state is None:
             return "unknown: not pressing Voice, it's a toggle"

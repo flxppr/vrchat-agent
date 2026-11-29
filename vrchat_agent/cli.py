@@ -94,7 +94,7 @@ def cmd_panic(args):
     from .driver import Driver
     from .oscquery import OscQuery
 
-    driver = Driver(OscOut(args.host, args.port), None, OscQuery())
+    driver = Driver(OscOut(args.host, args.port), None, OscQuery(), mic_mode=args.mic)
     print(json.dumps(driver.panic()))
     driver.close()
 
@@ -231,12 +231,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_stop)
 
     s = sub.add_parser("panic", help="release every input and mute the mic (never unmutes)")
+    s.add_argument("--mic", choices=["ptt", "toggle"], default="ptt",
+                   help="VRChat's mic mode: push to talk (default) or Toggle Mic")
     s.set_defaults(fn=cmd_panic)
 
     s = sub.add_parser("drive", help="type moves into one queue; stop/panic clear it")
     s.add_argument("--script", default="",
                    help="run these commands (separated by ;) and exit when done")
     s.add_argument("--no-watchdog", action="store_true")
+    s.add_argument("--mic", choices=["ptt", "toggle"], default="ptt",
+                   help="VRChat's mic mode: push to talk (default) or Toggle Mic")
     s.set_defaults(fn=cmd_drive)
 
     s = sub.add_parser("listen", help="print what VRChat sends on 9001")
