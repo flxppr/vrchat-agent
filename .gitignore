@@ -6,3 +6,4 @@ models/
 transcripts/
 memory/
 .env
+*.egg-info/

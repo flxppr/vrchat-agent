@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vrchat-agent"
+version = "0.0.1"
+description = "An AI that hangs out in VRChat through its built-in OSC."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "python-osc>=1.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+vrchat-agent = "vrchat_agent.cli:main"
+
+[tool.setuptools]
+packages = ["vrchat_agent"]
