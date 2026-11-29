@@ -1,0 +1,57 @@
+# vrchat-agent
+
+An AI that hangs out in VRChat. It walks up to people, listens, talks back with a real voice, and uses its avatar's face and gestures to react.
+
+It's the sibling of [gmod-agent](https://github.com/360900/gmod-agent). That project plays Garry's Mod TTT; this one plays the social game. In VRChat the conversation is the gameplay, so most of the work goes into hearing well, answering fast, and being good company.
+
+> **Status: design stage.** There's no code yet. [docs/DESIGN.md](docs/DESIGN.md) has the plan, the VRChat facts it rests on, and the build order.
+
+## What it should have
+
+**Body**
+
+- Movement through VRChat's built-in OSC: walk, strafe, turn, run, jump. These aren't faked keypresses, so the window doesn't need focus. That still has to be confirmed (see the design doc).
+- Social movement: walk to whoever is talking, face them, keep a polite distance, follow when invited, wander when nobody is around.
+- A panic stop that halts all input and mutes the mic straight away.
+
+**Voice**
+
+- Hears the instance by capturing VRChat's audio output and transcribing it locally.
+- Speaks through text-to-speech sent to a virtual audio cable, which VRChat uses as the microphone. Optional voice conversion (RVC) gives it a character voice.
+- An echo canceller so it doesn't hear itself.
+- Lets people interrupt it, and stops talking when they do.
+- Falls back to the chatbox (144 characters) when voice isn't an option, and shows the typing indicator while it thinks.
+
+**Eyes**
+
+- Window capture that works while VRChat is in the background.
+- Local detection of players and their nameplates, so it knows who is in front of it and who is speaking.
+
+**Avatar**
+
+- Drives avatar parameters over OSC: expressions, gestures and toggles.
+- Ships a parameter set (`Mood`, `Emote`, `Talking`) that any avatar can add, so the AI can smile, wave or look confused on cue.
+
+**Brain**
+
+- Event driven: the model runs when someone speaks to it, not on a timer. Idle behaviour is plain code.
+- A personality file and a per-player memory, so it remembers people between sessions.
+- Cheap by default: a small model for chat and an optional local model for the eyes. There's an hourly token budget with a hard cap.
+
+**Operator panel**
+
+- A local page with the live transcript, what the AI is about to say, token spend, and a kill switch.
+
+**Rules it follows**
+
+- Runs on its own account and says it's an AI in its name and status.
+- Keeps transcripts only, never recordings, and deletes them after a set number of days.
+- Leaves people alone when they ask, and stops following anyone who walks away.
+
+## Requirements (planned)
+
+- Windows 10 or 11 and VRChat on desktop, with OSC turned on (Action Menu > OSC > Enabled).
+- Python 3.11+.
+- A virtual audio cable, for example VB-CABLE.
+- An NVIDIA GPU, recommended for local speech recognition and vision.
+- A Claude account or API key for the brain.
