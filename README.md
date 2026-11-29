@@ -71,4 +71,4 @@ py -3.13 -m venv .venv
 .venv\Scripts\vrchat-agent stop
 ```
 
-`vrchat-agent listen` prints what VRChat sends back. `vrchat-agent measure probe|turn|focus|chatbox` runs the M0 tests; results go to `%LOCALAPPDATA%\vrchat-agent\`, and `measure turn` saves the turn calibration that `turn` uses.
+`vrchat-agent listen` prints what VRChat sends back. `vrchat-agent measure probe|turn|focus|chatbox` runs the M0 tests; results go to `%LOCALAPPDATA%\vrchat-agent\`, and `turn` stops on VRChat's own turn rate (`AngularY`), so it needs no calibration. [docs/DESIGN.md](docs/DESIGN.md#m0-findings) has the M0 results.
