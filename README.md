@@ -4,7 +4,7 @@ An AI that hangs out in VRChat. It walks up to people, listens, talks back with 
 
 It's the sibling of [gmod-agent](https://github.com/360900/gmod-agent). That project plays Garry's Mod TTT; this one plays the social game. In VRChat the conversation is the gameplay, so most of the work goes into hearing well, answering fast, and being good company.
 
-> **Status: M0 (body only).** The OSC layer and a CLI to move and chat work; there's no AI yet. [docs/DESIGN.md](docs/DESIGN.md) has the plan, the VRChat facts it rests on, and the build order.
+> **Status: M0 done (body only).** Moving, turning, chatting and the panic stop work over OSC; there's no AI yet. [docs/DESIGN.md](docs/DESIGN.md) has the plan, the VRChat facts it rests on, and the build order.
 
 ## What it should have
 
@@ -63,12 +63,18 @@ No AI and no tokens: this only drives the body over OSC. Turn OSC on in VRChat f
 ```powershell
 py -3.13 -m venv .venv
 .venv\Scripts\pip install -e .[dev]
-.venv\Scripts\vrchat-agent walk 2
-.venv\Scripts\vrchat-agent run 2
+.venv\Scripts\vrchat-agent go 2
+.venv\Scripts\vrchat-agent go 2 --back --run
 .venv\Scripts\vrchat-agent turn 90
 .venv\Scripts\vrchat-agent jump
 .venv\Scripts\vrchat-agent say "hello from OSC"
-.venv\Scripts\vrchat-agent stop
+.venv\Scripts\vrchat-agent drive
+.venv\Scripts\vrchat-agent panic
 ```
+
+- `go` walks a distance in metres.
+- `drive` takes moves one line at a time (`go 3; turn 90; go -1`) into a single queue, where `stop` and `panic` act at once; a watchdog process releases everything if it's killed.
+- `panic` releases every input and lets go of push-to-talk; use `--mic toggle` if VRChat is set to Toggle Mic.
+- Timed moves are `walk`, `run`, `strafe` and `look` (seconds).
 
 `vrchat-agent listen` prints what VRChat sends back. `vrchat-agent measure probe|turn|focus|chatbox` runs the M0 tests; results go to `%LOCALAPPDATA%\vrchat-agent\`, and `turn` stops on VRChat's own turn rate (`AngularY`), so it needs no calibration. [docs/DESIGN.md](docs/DESIGN.md#m0-findings) has the M0 results.
