@@ -20,9 +20,14 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+# tools/build_exe.py packages the menu as dist\vrchat-agent\vrchat-agent.exe
+build = ["pyinstaller>=6.16"]
 
 [project.scripts]
 vrchat-agent = "vrchat_agent.cli:main"
+
+[project.gui-scripts]
+vrchat-agent-menu = "vrchat_agent.gui:main"
 
 [tool.setuptools]
 packages = ["vrchat_agent"]

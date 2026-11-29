@@ -7,3 +7,6 @@ transcripts/
 memory/
 .env
 *.egg-info/
+build/
+dist/
+*.spec
