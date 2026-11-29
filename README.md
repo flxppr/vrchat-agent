@@ -4,7 +4,7 @@ An AI that hangs out in VRChat. It walks up to people, listens, talks back with 
 
 It's the sibling of [gmod-agent](https://github.com/360900/gmod-agent). That project plays Garry's Mod TTT; this one plays the social game. In VRChat the conversation is the gameplay, so most of the work goes into hearing well, answering fast, and being good company.
 
-> **Status: M0 done (body only).** Moving, turning, chatting and the panic stop work over OSC; there's no AI yet. [docs/DESIGN.md](docs/DESIGN.md) has the plan, the VRChat facts it rests on, and the build order.
+> **Status: M1 in progress.** Moving, turning, chatting and the panic stop work over OSC. The voice loop (hear, transcribe, speak) works with a fixed reply; there's no AI yet. [docs/DESIGN.md](docs/DESIGN.md) has the plan, the VRChat facts it rests on, and the build order.
 
 ## What it should have
 
@@ -16,9 +16,9 @@ It's the sibling of [gmod-agent](https://github.com/360900/gmod-agent). That pro
 
 **Voice**
 
-- Hears the instance by capturing VRChat's audio output and transcribing it locally.
+- Hears the instance by capturing VRChat's own audio (not YouTube or other apps) and transcribing it locally.
 - Speaks through text-to-speech sent to a virtual audio cable, which VRChat uses as the microphone. Optional voice conversion (RVC) gives it a character voice.
-- An echo canceller so it doesn't hear itself.
+- It doesn't hear itself: VRChat doesn't play your own mic back, and only VRChat is captured.
 - Lets people interrupt it, and stops talking when they do.
 - Falls back to the chatbox (144 characters) when voice isn't an option, and shows the typing indicator while it thinks.
 
@@ -52,7 +52,7 @@ It's the sibling of [gmod-agent](https://github.com/360900/gmod-agent). That pro
 
 - Windows 10 or 11 and VRChat on desktop, with OSC turned on (Action Menu > OSC > Enabled).
 - Python 3.11+.
-- A virtual audio cable, for example VB-CABLE.
+- A virtual mic: Voicemod, VB-CABLE or Virtual Audio Cable. VRChat set to push-to-talk.
 - An NVIDIA GPU, recommended for local speech recognition and vision.
 - A Claude account or API key for the brain.
 
@@ -78,3 +78,22 @@ py -3.13 -m venv .venv
 - Timed moves are `walk`, `run`, `strafe` and `look` (seconds).
 
 `vrchat-agent listen` prints what VRChat sends back. `vrchat-agent measure probe|turn|focus|chatbox` runs the M0 tests; results go to `%LOCALAPPDATA%\vrchat-agent\`, and `turn` stops on VRChat's own turn rate (`AngularY`), so it needs no calibration. [docs/DESIGN.md](docs/DESIGN.md#m0-findings) has the M0 results.
+
+## Try the voice loop
+
+Still no AI and no tokens. Speech models download once (about 1 GB), or are reused from gmod-agent.
+
+```powershell
+.venv\Scripts\vrchat-agent hear
+.venv\Scripts\vrchat-agent speak "hello, I'm a test voice"
+.venv\Scripts\vrchat-agent echo
+```
+
+- `hear` prints what is said in VRChat.
+- `speak` says one line with push-to-talk held.
+- `echo` answers every line with "I heard you say ...". It stops when someone talks over it.
+
+## Licence
+
+GPL-3.0, since parts are copied from [gmod-agent](https://github.com/360900/gmod-agent). The speech models have their own licences (Pocket TTS CC-BY-4.0 by Kyutai, Parakeet CC-BY-4.0, Silero VAD MIT).
+
