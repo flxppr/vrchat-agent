@@ -93,6 +93,16 @@ Still no AI and no tokens. Speech models download once (about 1 GB), or are reus
 - `speak` says one line with push-to-talk held.
 - `echo` answers every line with "I heard you say ...". It stops when someone talks over it.
 
+## Operator panel and kill switch
+
+`drive` and `echo` open a local page at http://127.0.0.1:8770 with:
+
+- the live transcript: what it heard, what it said, how each move went
+- the running move, the queue and the mic state
+- **Stop** and **Panic** buttons
+
+**Ctrl+Alt+End** is a kill switch that works even with VRChat focused. It stops every move, lets go of push-to-talk, clears the chatbox queue and cuts the voice off. Change it with `--hotkey`, or turn things off with `--hotkey none` and `--no-panel`.
+
 ## Licence
 
 GPL-3.0, since parts are copied from [gmod-agent](https://github.com/360900/gmod-agent). The speech models have their own licences (Pocket TTS CC-BY-4.0 by Kyutai, Parakeet CC-BY-4.0, Silero VAD MIT).
