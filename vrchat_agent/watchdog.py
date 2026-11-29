@@ -51,8 +51,12 @@ def start(host: str = VRCHAT_HOST, port: int = VRCHAT_IN_PORT) -> subprocess.Pop
     flags = 0
     if sys.platform == "win32":
         flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    if getattr(sys, "frozen", False):   # the packaged .exe: it runs main() on --watchdog
+        cmd = [sys.executable, "--watchdog"]
+    else:
+        cmd = [sys.executable, "-m", "vrchat_agent.watchdog"]
     return subprocess.Popen(
-        [sys.executable, "-m", "vrchat_agent.watchdog", str(os.getpid()), host, str(port)],
+        [*cmd, str(os.getpid()), host, str(port)],
         creationflags=flags, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, close_fds=True)
 
