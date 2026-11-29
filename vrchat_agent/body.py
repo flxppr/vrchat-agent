@@ -119,7 +119,7 @@ class Body:
         self.look(seconds, value if degrees >= 0 else -value)
         return seconds
 
-    def turn_closed(self, degrees: float, osc_in, value: float = 1.0, lead: float = 0.05,
+    def turn_closed(self, degrees: float, osc_in, value: float = 1.0, lead: float = 0.012,
                     timeout: float | None = None, settle: float = 0.5) -> dict:
         """Turn by `degrees` (+ right) watching VRChat's AngularY (deg/s,
         same sign as the axis) and release when the running total, plus
