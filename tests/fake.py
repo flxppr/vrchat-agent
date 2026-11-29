@@ -17,10 +17,11 @@ class FakeVRChat:
     - Vertical/Horizontal -> VelocityZ/VelocityX = axis * walk speed
       (run speed while Run is held), and VelocityMagnitude
     - `wall_after` metres of walking -> velocity drops to 0 (blocked)
+    - a Voice press (0 -> 1) toggles MuteSelf, like VRChat's toggle mode
     """
 
     def __init__(self, reply_port: int, deg_per_s: float = 120.0, walk: float = 3.0,
-                 run: float = 4.0, wall_after: float | None = None):
+                 run: float = 4.0, wall_after: float | None = None, muted: bool = False):
         self.inbox = OscIn(port=0).start()
         self.port = self.inbox.port
         self.reply = SimpleUDPClient("127.0.0.1", reply_port)
@@ -28,6 +29,7 @@ class FakeVRChat:
         self.walk, self.run = walk, run
         self.wall_after = wall_after
         self.walked = 0.0
+        self.muted = muted
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
@@ -44,7 +46,14 @@ class FakeVRChat:
     def _loop(self):
         last = {}
         dt = 1 / 60
+        voice_was = 0
+        self.reply.send_message("/avatar/parameters/MuteSelf", self.muted)
         while not self._stop.is_set():
+            voice = self._in("Voice", 0)
+            if voice and not voice_was:
+                self.muted = not self.muted
+                self.reply.send_message("/avatar/parameters/MuteSelf", self.muted)
+            voice_was = voice
             self._send(last, "AngularY", self._in("LookHorizontal") * self.deg_per_s)
             speed = self.run if self._in("Run", 0) else self.walk
             vz = self._in("Vertical") * speed
