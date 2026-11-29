@@ -44,11 +44,26 @@ def save_calibration(update: dict) -> dict:
 
 
 def turn_speeds() -> tuple[dict[float, float], bool]:
-    """Degrees per second for each calibrated axis value, and whether calibrated."""
+    """Degrees per second for each calibrated axis value that turns at all
+    (VRChat ignores LookHorizontal below about 0.5), and whether calibrated."""
     raw = load_calibration().get("turn_deg_per_s")
-    if not raw:
+    speeds = {float(k): float(v) for k, v in (raw or {}).items() if float(v) > 1.0}
+    if not speeds:
         return dict(DEFAULT_TURN_DEG_PER_S), False
-    return {float(k): float(v) for k, v in raw.items()}, True
+    return speeds, True
+
+
+def speed_at(speeds: dict[float, float], value: float) -> float:
+    """Piecewise-linear degrees/s between calibrated points; no extrapolation
+    below the lowest point, since the deadzone sits there."""
+    points = sorted(speeds.items())
+    if value < points[0][0]:
+        raise ValueError(f"axis {value} is below the lowest calibrated value "
+                         f"{points[0][0]} (VRChat's turn deadzone is about 0.5)")
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        if x0 <= value <= x1:
+            return y0 + (y1 - y0) * (value - x0) / (x1 - x0)
+    return points[-1][1] * value / points[-1][0]
 
 
 def hold(seconds: float) -> None:
@@ -98,10 +113,7 @@ class Body:
         if value is None:
             value = max(speeds)  # the fastest calibrated value
         value = abs(value)
-        deg_per_s = speeds.get(value)
-        if deg_per_s is None:  # interpolate linearly through 0
-            nearest = min(speeds, key=lambda k: abs(k - value))
-            deg_per_s = speeds[nearest] * value / nearest
+        deg_per_s = speed_at(speeds, value)
         offset = float(load_calibration().get("turn_offset_deg", {}).get(str(value), 0.0))
         seconds = max(0.02, (abs(degrees) - offset) / deg_per_s)
         self.look(seconds, value if degrees >= 0 else -value)
