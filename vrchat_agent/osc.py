@@ -12,7 +12,7 @@ import atexit
 import signal
 import threading
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from typing import Any, Callable
 
 from pythonosc.dispatcher import Dispatcher
@@ -130,9 +130,10 @@ class OscIn:
     """
 
     def __init__(self, host: str = VRCHAT_HOST, port: int = VRCHAT_OUT_PORT,
-                 keep_history: bool = True):
+                 keep_history: bool = True, history_len: int = 4000):
         self.latest: dict[str, tuple[float, tuple]] = {}
-        self.history: dict[str, list[tuple[float, tuple]]] = defaultdict(list)
+        # bounded per address: ~40 s of a parameter VRChat sends ~100 times a second
+        self.history: dict[str, deque] = defaultdict(lambda: deque(maxlen=history_len))
         self.keep_history = keep_history
         self._callbacks: list[Callable[[float, str, tuple], None]] = []
         self._lock = threading.Lock()
