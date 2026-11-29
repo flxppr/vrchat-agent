@@ -94,13 +94,14 @@ class OscOut:
         """Zero every axis and release every button.
 
         Sends zeros for all known inputs, not just the ones we think are
-        active, so a previous crashed run is cleaned up too. PanicButton,
-        Voice and the quick-menu toggles are left alone: a 0 is harmless but
-        we never want to send them by accident.
+        active, so a previous crashed run is cleaned up too. That includes
+        Voice: in push-to-talk a held 1 is an open mic, and in Toggle Mic
+        mode only a 0 -> 1 change toggles, so a 0 is always safe. PanicButton
+        and the quick-menu toggles are left alone.
         """
         for name in AXES:
             self._client.send_message(f"/input/{name}", 0.0)
-        for name in BUTTONS - {"PanicButton", "Voice", "QuickMenuToggleLeft", "QuickMenuToggleRight"}:
+        for name in BUTTONS - {"PanicButton", "QuickMenuToggleLeft", "QuickMenuToggleRight"}:
             self._client.send_message(f"/input/{name}", 0)
         self._active_axes.clear()
         self._active_buttons.clear()

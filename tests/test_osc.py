@@ -29,7 +29,7 @@ def test_send_types_and_release():
     assert wait_for(lambda: sink.latest["/input/Jump"][1] == (0,))
     assert wait_for(lambda: sink.latest["/input/Vertical"][1] == (0.0,))
     assert "/input/PanicButton" not in sink.latest
-    assert "/input/Voice" not in sink.latest
+    assert wait_for(lambda: sink.latest.get("/input/Voice", (0, ()))[1] == (0,))
     sink.stop()
 
 
