@@ -1,4 +1,4 @@
-"""Command line for M0: move, chat, listen and measure. No AI involved."""
+"""Command line: move, chat, listen, measure and drive. No AI involved."""
 
 from __future__ import annotations
 
@@ -54,11 +54,31 @@ def cmd_jump(args):
     Body(_out(args)).jump()
 
 
+def cmd_go(args):
+    osc_in = _in(args)
+    try:
+        metres = -args.metres if args.back else args.metres
+        result = Body(_out(args), osc_in).walk_distance(metres, args.speed, run=args.run,
+                                                        strafe=args.strafe)
+        print(json.dumps(result))
+    finally:
+        osc_in.stop()
+
+
 def cmd_say(args):
+    from .chat import Chatter, pages
+
     text = " ".join(args.text)
-    sent = _out(args).chat(text, send_now=not args.keyboard, sound=args.sound)
-    if sent != text:
-        print(f"trimmed to {len(sent)} chars: {sent!r}", file=sys.stderr)
+    out = _out(args)
+    if args.keyboard or args.sound or len(pages(text)) <= 1:
+        out.chat(text, send_now=not args.keyboard, sound=args.sound)
+        return
+    chatter = Chatter(out)
+    split = chatter.say(text)
+    print(f"{len(split)} pages", file=sys.stderr)
+    while chatter.busy():
+        time.sleep(0.1)
+    time.sleep(2.0)  # let the last page be read before exiting
 
 
 def cmd_typing(args):
@@ -68,6 +88,21 @@ def cmd_typing(args):
 def cmd_stop(args):
     OscOut(args.host, args.port).release_all()
     print("released all axes and buttons")
+
+
+def cmd_panic(args):
+    from .driver import Driver
+    from .oscquery import OscQuery
+
+    driver = Driver(OscOut(args.host, args.port), None, OscQuery())
+    print(json.dumps(driver.panic()))
+    driver.close()
+
+
+def cmd_drive(args):
+    from .drive import run_drive
+
+    run_drive(args)
 
 
 def cmd_listen(args):
@@ -165,6 +200,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help="open loop: hold for degrees / calibrated speed instead")
     s.set_defaults(fn=cmd_turn)
 
+    s = sub.add_parser("go", help="walk N metres, stopping on VRChat's own velocity")
+    s.add_argument("metres", type=float)
+    s.add_argument("--speed", type=float, default=1.0)
+    s.add_argument("--back", action="store_true")
+    s.add_argument("--run", action="store_true")
+    s.add_argument("--strafe", action="store_true", help="sideways: + right, - left")
+    s.set_defaults(fn=cmd_go)
+
     s = sub.add_parser("look", help="hold the turn axis at VALUE for N seconds")
     s.add_argument("seconds", type=float)
     s.add_argument("value", type=float)
@@ -173,7 +216,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("jump", help="jump once")
     s.set_defaults(fn=cmd_jump)
 
-    s = sub.add_parser("say", help="post to the chatbox (144 chars, 9 lines)")
+    s = sub.add_parser("say", help="post to the chatbox; long text goes out in 144-char pages")
     s.add_argument("text", nargs="+")
     s.add_argument("--sound", action="store_true", help="play the notification sound")
     s.add_argument("--keyboard", action="store_true",
@@ -186,6 +229,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("stop", help="release every axis and button")
     s.set_defaults(fn=cmd_stop)
+
+    s = sub.add_parser("panic", help="release every input and mute the mic (never unmutes)")
+    s.set_defaults(fn=cmd_panic)
+
+    s = sub.add_parser("drive", help="type moves into one queue; stop/panic clear it")
+    s.add_argument("--script", default="",
+                   help="run these commands (separated by ;) and exit when done")
+    s.add_argument("--no-watchdog", action="store_true")
+    s.set_defaults(fn=cmd_drive)
 
     s = sub.add_parser("listen", help="print what VRChat sends on 9001")
     s.add_argument("--filter", default="", help="only addresses containing this")
