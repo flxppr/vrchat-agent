@@ -98,3 +98,16 @@ def test_talk_over_needs_sustained_speech():
     assert t()              # still talking after hold
     e.talking = False
     assert not t()
+
+
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="Windows audio")
+def test_capture_module_then_cable_in_one_process():
+    """soundcard refuses to load on a thread where comtypes already set up COM;
+    procloop loads it first, so the voice still works after capture started."""
+    import subprocess
+    import sys
+
+    code = ("import vrchat_agent.procloop, soundcard; "
+            "print(len(soundcard.all_speakers()) >= 0)")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-500:]

@@ -25,6 +25,12 @@ from ctypes import POINTER, byref, c_uint32, c_uint64, c_ulong, c_ushort, c_void
 
 import numpy as np
 
+try:
+    # soundcard sets up COM when imported and raises if this thread already has it
+    # (it only forgives a different mode), so it has to come before comtypes does
+    import soundcard  # noqa: F401
+except Exception:  # no audio stack: the mouth reports it when it starts
+    pass
 if "comtypes" not in sys.modules:  # the completion callback needs a free-threaded apartment
     sys.coinit_flags = 0  # COINIT_MULTITHREADED
 import comtypes  # noqa: E402
