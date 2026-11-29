@@ -91,9 +91,6 @@ def cmd_measure(args):
     from . import measure
 
     out = _out(args)
-    if args.what == "spin":
-        print(json.dumps(measure.measure_spin(out), indent=2))
-        return
     if args.what == "chatbox":
         print("Watch the chatbox (a mirror or a second account) and answer after each phase.")
         rows = measure.measure_chatbox(out, per_phase=args.count, cooldown=args.cooldown)
@@ -101,9 +98,16 @@ def cmd_measure(args):
         return
     osc_in = _in(args)
     try:
-        if args.what == "probe":
+        if args.what == "spin":
+            args.values = args.values or "1.0,0.7"
+            values = tuple(float(v) for v in args.values.split(","))
+            print(json.dumps(measure.measure_spin(out, osc_in, values=values,
+                                                  passes=args.passes,
+                                                  save=not args.no_save), indent=2))
+        elif args.what == "probe":
             print(json.dumps(measure.probe(out, osc_in), indent=2))
         elif args.what == "turn":
+            args.values = args.values or "0.6,0.8,1.0"
             values = tuple(float(v) for v in args.values.split(","))
             durations = tuple(float(v) for v in args.durations.split(","))
             report = measure.measure_turn(out, osc_in, values=values, durations=durations,
@@ -184,7 +188,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("measure", help="M0 tests: probe, turn, focus, spin, chatbox")
     s.add_argument("what", choices=["probe", "turn", "focus", "spin", "chatbox"])
     s.add_argument("--reps", type=int, default=2, help="turn: repeats per setting")
-    s.add_argument("--values", default="0.6,0.8,1.0", help="turn: axis values, comma separated")
+    s.add_argument("--values", default=None,
+                   help="turn/spin: axis values, comma separated (turn 0.6,0.8,1.0; spin 1.0,0.7)")
+    s.add_argument("--passes", type=int, default=5, help="spin: Enter presses per value")
     s.add_argument("--durations", default="1,3", help="turn: hold times in seconds (two)")
     s.add_argument("--no-save", action="store_true", help="turn: don't save the calibration")
     s.add_argument("--cycles", type=int, default=6, help="focus: number of cycles")

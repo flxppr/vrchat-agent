@@ -13,7 +13,7 @@ import statistics
 import time
 from datetime import datetime
 
-from .body import Body, data_dir, hold, save_calibration
+from .body import Body, data_dir, hold, load_calibration, save_calibration
 from .osc import OscIn, OscOut
 from .winfocus import foreground_process
 
@@ -86,6 +86,7 @@ def measure_turn(out: OscOut, osc_in: OscIn, values=(0.6, 0.8, 1.0),
     rows = []
     results = {}
     sign = 1
+    scale = float(load_calibration().get("angulary_scale") or 1.0)
     for value in values:
         per_duration = {}
         for seconds in durations:
@@ -99,7 +100,7 @@ def measure_turn(out: OscOut, osc_in: OscIn, values=(0.6, 0.8, 1.0),
                 hold(0.8)  # let any deceleration finish
                 t2 = time.monotonic()
                 samples = osc_in.samples("AngularY", since=t0 - 1.0)
-                angle = integrate(samples, t0, t2)
+                angle = integrate(samples, t0, t2) / scale
                 angles.append(sign * angle)
                 rows.append({"value": value, "seconds": seconds, "foreground": fg, "held": round(t1 - t0, 4),
                              "angle": round(sign * angle, 2), "samples": len(samples),
@@ -116,8 +117,9 @@ def measure_turn(out: OscOut, osc_in: OscIn, values=(0.6, 0.8, 1.0),
         "foreground": foreground_process(),
         "results": results,
         "rows": rows,
-        "note": "angle = integral of AngularY over the turn; units assumed deg/s "
-                "until a 360 check confirms",
+        "angulary_scale": scale,
+        "note": "angle = integral of AngularY over the turn divided by angulary_scale "
+                "(from `measure spin`; 1.0 means not yet known)",
     }
     got_samples = any(r["samples"] for r in rows)
     report["ok"] = got_samples
@@ -209,19 +211,80 @@ def measure_chatbox(out: OscOut, intervals=(3.0, 2.0, 1.5, 1.25, 1.0, 0.75, 0.5)
 
 # ---------------------------------------------------------------- spin check
 
-def measure_spin(out: OscOut, ask=input) -> dict:
-    """Check the turn calibration by eye: one 360 and four 90s should each
-    end facing the way they started. Confirms AngularY is in degrees/s."""
+def _key_presses(count: int, timeout: float) -> list[float]:
+    """Monotonic times of `count` Enter presses; stops early on q or timeout."""
+    times: list[float] = []
+    end = time.monotonic() + timeout
+    try:
+        import msvcrt
+    except ImportError:  # not Windows: plain blocking input
+        for _ in range(count):
+            input()
+            times.append(time.monotonic())
+        return times
+    while msvcrt.kbhit():  # drop anything typed before we started
+        msvcrt.getwch()
+    while len(times) < count and time.monotonic() < end:
+        if msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if ch in (chr(13), chr(10)):
+                times.append(time.monotonic())
+                print(f"  pass {len(times)}/{count}", flush=True)
+            elif ch.lower() == "q":
+                break
+        time.sleep(0.002)
+    return times
+
+
+def measure_spin(out: OscOut, osc_in: OscIn, values=(1.0, 0.7), passes: int = 5,
+                 timeout: float = 60.0, save: bool = True) -> dict:
+    """Real turn speed by eye, no guessing how far off.
+
+    The avatar turns nonstop; the operator presses Enter each time the
+    screen's centre dot passes a landmark. The time between passes is one
+    full turn, so reaction time cancels out. AngularY is integrated over
+    the same span to find how its units relate to real degrees.
+    """
     body = Body(out)
-    result = {"when": datetime.now().isoformat(timespec="seconds")}
-    ask("Note which way VRChat is facing, then press Enter to turn 360 right... ")
-    result["seconds_360"] = round(body.turn(360), 3)
-    time.sleep(1.0)
-    result["after_360"] = ask("Facing the same way? (y / or say how far off, e.g. 'short 20'): ").strip()
-    ask("Press Enter to turn 90 left four times... ")
-    for _ in range(4):
-        body.turn(-90)
-        time.sleep(1.0)
-    result["after_4x90"] = ask("Facing the same way? (y / or how far off): ").strip()
-    (data_dir() / "spin_check.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-    return result
+    rows = {}
+    for value in values:
+        input(f"\nAxis {value}: line the centre dot up with something (mirror edge, a door), "
+              f"then press Enter to start turning. Press Enter each time the dot passes it "
+              f"({passes} presses, q to stop)... ")
+        osc_in.clear_history()
+        t_start = time.monotonic()
+        try:
+            out.axis("LookHorizontal", value)
+            presses = _key_presses(passes, timeout)
+        finally:
+            out.axis("LookHorizontal", 0.0)
+        if len(presses) < 2:
+            print("  need at least 2 presses; skipped", flush=True)
+            continue
+        revs = len(presses) - 1
+        period = (presses[-1] - presses[0]) / revs
+        laps = [round(b - a, 3) for a, b in zip(presses, presses[1:])]
+        reported = integrate(osc_in.samples("AngularY", t_start - 1.0), presses[0], presses[-1]) / revs
+        rows[value] = {
+            "deg_per_s": round(360.0 / period, 2),
+            "seconds_per_turn": round(period, 3),
+            "laps": laps,
+            "angulary_per_turn": round(reported, 1),
+            "angulary_scale": round(reported / 360.0, 3) if reported else None,
+        }
+        print("  " + json.dumps(rows[value]), flush=True)
+    report = {"when": datetime.now().isoformat(timespec="seconds"),
+              "foreground": foreground_process(), "results": rows}
+    if save and rows:
+        scales = [r["angulary_scale"] for r in rows.values() if r["angulary_scale"]]
+        update = {
+            "turn_deg_per_s": {str(v): r["deg_per_s"] for v, r in rows.items()},
+            "turn_offset_deg": {},
+            "turn_measured": report["when"],
+            "turn_source": "spin",
+        }
+        if scales:
+            update["angulary_scale"] = round(statistics.mean(scales), 3)
+        save_calibration(update)
+    (data_dir() / "spin_check.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return report
