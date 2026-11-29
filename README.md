@@ -4,7 +4,7 @@ An AI that hangs out in VRChat. It walks up to people, listens, talks back with 
 
 It's the sibling of [gmod-agent](https://github.com/360900/gmod-agent). That project plays Garry's Mod TTT; this one plays the social game. In VRChat the conversation is the gameplay, so most of the work goes into hearing well, answering fast, and being good company.
 
-> **Status: M1 in progress.** Moving, turning, chatting and the panic stop work over OSC. The voice loop (hear, transcribe, speak) works with a fixed reply; there's no AI yet. [docs/DESIGN.md](docs/DESIGN.md) has the plan, the VRChat facts it rests on, and the build order.
+> **Status: M1 in progress.** Moving, turning, chatting and the panic stop work over OSC, from a desktop menu (`vrchat-agent.exe`) or the command line. The voice loop (hear, transcribe, speak) works with a fixed reply; there's no AI yet. [docs/DESIGN.md](docs/DESIGN.md) has the plan, the VRChat facts it rests on, and the build order.
 
 ## What it should have
 
@@ -55,6 +55,25 @@ It's the sibling of [gmod-agent](https://github.com/360900/gmod-agent). That pro
 - A virtual mic: Voicemod, VB-CABLE or Virtual Audio Cable. VRChat set to push-to-talk.
 - An NVIDIA GPU, recommended for local speech recognition and vision.
 - A Claude account or API key for the brain.
+
+## Control menu (vrchat-agent.exe)
+
+A desktop window to run the agent from, no terminal needed:
+
+- **Move:** forward, back, strafe left and right by a distance (walk or run), turn 45, 90 or 180 degrees, jump, or type a line like `go 3; turn 90; go -1`.
+- **Voice:** pick a voice, start or stop the voice loop, or type a line for it to say out loud with push-to-talk.
+- **Chatbox:** send text (long text goes out in 144-character pages) and toggle the typing indicator.
+- **Stop and Panic:** Panic also releases push-to-talk and cuts the voice. Ctrl+Alt+End does the same from any window, and Esc in the menu stops moving.
+- **Status and transcript:** VRChat's connection, the voice loop, the mic and the running move, with a live transcript of everything heard, said and done.
+
+Build it once:
+
+```powershell
+.venv\Scripts\pip install -e .[build]
+.venv\Scripts\python tools\build_exe.py
+```
+
+The menu is then `dist\vrchat-agent\vrchat-agent.exe`. Keep the whole `dist\vrchat-agent` folder together, because the .exe loads its libraries from there. The speech models aren't inside: they download once on first use, or are reused from gmod-agent. Without building, `.venv\Scripts\vrchat-agent-menu` opens the same window.
 
 ## Try M0
 
