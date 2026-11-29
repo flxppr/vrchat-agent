@@ -205,3 +205,23 @@ def measure_chatbox(out: OscOut, intervals=(3.0, 2.0, 1.5, 1.25, 1.0, 0.75, 0.5)
         time.sleep(cooldown)
     (data_dir() / "chatbox_measure.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     return results
+
+
+# ---------------------------------------------------------------- spin check
+
+def measure_spin(out: OscOut, ask=input) -> dict:
+    """Check the turn calibration by eye: one 360 and four 90s should each
+    end facing the way they started. Confirms AngularY is in degrees/s."""
+    body = Body(out)
+    result = {"when": datetime.now().isoformat(timespec="seconds")}
+    ask("Note which way VRChat is facing, then press Enter to turn 360 right... ")
+    result["seconds_360"] = round(body.turn(360), 3)
+    time.sleep(1.0)
+    result["after_360"] = ask("Facing the same way? (y / or say how far off, e.g. 'short 20'): ").strip()
+    ask("Press Enter to turn 90 left four times... ")
+    for _ in range(4):
+        body.turn(-90)
+        time.sleep(1.0)
+    result["after_4x90"] = ask("Facing the same way? (y / or how far off): ").strip()
+    (data_dir() / "spin_check.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    return result

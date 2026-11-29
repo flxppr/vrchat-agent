@@ -91,6 +91,9 @@ def cmd_measure(args):
     from . import measure
 
     out = _out(args)
+    if args.what == "spin":
+        print(json.dumps(measure.measure_spin(out), indent=2))
+        return
     if args.what == "chatbox":
         print("Watch the chatbox (a mirror or a second account) and answer after each phase.")
         rows = measure.measure_chatbox(out, per_phase=args.count, cooldown=args.cooldown)
@@ -178,8 +181,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("calibration", help="show the saved calibration")
     s.set_defaults(fn=cmd_calibration)
 
-    s = sub.add_parser("measure", help="M0 tests: probe, turn, focus, chatbox")
-    s.add_argument("what", choices=["probe", "turn", "focus", "chatbox"])
+    s = sub.add_parser("measure", help="M0 tests: probe, turn, focus, spin, chatbox")
+    s.add_argument("what", choices=["probe", "turn", "focus", "spin", "chatbox"])
     s.add_argument("--reps", type=int, default=2, help="turn: repeats per setting")
     s.add_argument("--values", default="0.6,0.8,1.0", help="turn: axis values, comma separated")
     s.add_argument("--durations", default="1,3", help="turn: hold times in seconds (two)")
