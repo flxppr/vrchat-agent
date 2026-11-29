@@ -140,6 +140,24 @@ Built and measured in VRChat on 2026-11-29, after M0.
   - Push-to-talk also suits the agent: hold Voice while speaking.
 - **Long chatbox replies** are split into pages of up to 144 characters and 9 lines on word boundaries. Each page stays up for about 14 characters a second (2–10 s).
 
+## M1 findings
+
+Built and measured on 2026-11-29, offline and in VRChat on desktop.
+
+- **The ears can hear VRChat alone.** Windows' process loopback (`ActivateAudioInterfaceAsync` on `VAD\Process_Loopback`, the VRChat.exe tree) works from Python through comtypes:
+  - It ignores the requested buffer length and gives a 10 ms buffer. Polling from Python lost most of the audio (0.24 s of 4 s), so a thread now waits on WASAPI's event and drains each packet: 3.98 s of 4 s.
+  - With another program playing a sound on the same speakers, VRChat's capture didn't change (RMS 0.003 before, during and after).
+  - So the ears don't hear YouTube, Discord or other games. They don't hear our own voice either, which is why M1 has no echo canceller.
+- **Speech to text and back works offline.** Pocket TTS (as MrHat) into Parakeet: "Hey, I'm an AI. Want to hang out in VRChat?" came back word for word except "VR chat"; numbers and percentages are read out.
+  - Speed: synthesis about 2 s per sentence on CPU, transcription 0.25 s per sentence.
+  - Synthesized speech fed through the ears' path (48 kHz stereo, 48 → 16 kHz, VAD, transcription) came back exactly.
+- **The mouth reaches VRChat.**
+  - It picks the output device that feeds the default mic. Here that's "Dummy Output (Voicemod)", so the AI and the user share the Voicemod mic, as in gmod-agent.
+  - Played into it with push-to-talk held, VRChat's built-in `Voice` (mic level) parameter went from 0 to 0.85 while speaking and back to 0 after, and `/input/Voice` was released.
+  - Replies are synthesized a sentence ahead: the first audio came about 1 s after the call.
+- **Not yet tested in game: hearing a real person.** In a private instance nobody else talks. `hear` runs live against VRChat without errors, but has only heard silence. `echo` is ready for a test with a second person.
+- **Sharing the mic:** with push-to-talk held for the agent, the user's own Voicemod mic transmits too. An agent on its own account and PC wouldn't have that.
+
 ## Architecture
 
 ```
@@ -163,14 +181,14 @@ Built and measured in VRChat on 2026-11-29, after M0.
   - Social moves are built from those steps: approach, face, back off, follow, wander.
   - All movement goes through one queue, so the panic stop can clear it.
 - **`ears`:**
-  - Loopback capture of the VRChat output device, voice activity detection, local speech-to-text.
+  - Capture of VRChat.exe's own audio (process loopback), voice activity detection, local speech-to-text.
   - Every line is tagged with the speaker's name when the eyes can match it to a talking nameplate.
 - **`mouth`:**
   - TTS, then optional RVC voice conversion, out to the virtual cable that VRChat uses as its mic.
   - Lines are streamed in sentence chunks, so it starts talking before the whole reply is synthesized.
   - It stops when someone talks over it.
   - It holds `/input/Voice` in push-to-talk mode, so it's only unmuted while speaking.
-- **`echo`:** Removes our own voice from what the ears hear: VRChat plays our mic back to other players, and the monitor copy reaches our speakers.
+- **`echo`:** Not needed so far. The ears capture VRChat.exe alone, and VRChat doesn't play our own mic back to us. It's only needed if the agent's voice is also played on the speakers it listens to.
 - **`eyes`:**
   - Window capture through Windows Graphics Capture, which works in the background.
   - Local detection of players and nameplates, with OCR on the names.
@@ -210,14 +228,20 @@ gmod-agent ran three models nonstop on screenshots, and the bill showed it. Here
 
 ## Reuse from gmod-agent
 
-These parts of gmod-agent's audio stack can be reused:
+gmod-agent is GPL-3.0 and was built by this project's author and 360900. vrchat-agent copies code from it, so it's **GPL-3.0 too**.
 
-- the Windows loopback capture and echo canceller (`audio_win.py`)
-- the speech-to-text pipeline
-- Pocket TTS and Kokoro voices
-- RVC voice conversion
+Copied and adapted (2026-11-29):
 
-gmod-agent is GPL-3.0 and belongs to 360900. Copying its code means this repo has to be GPL-3.0 too, or we need their OK to relicense.
+- model downloads, the Silero + Parakeet transcriber and the Pocket TTS / Kokoro voices (`speech.py`), without the Garry's Mod vocabulary
+- `textfold.py` as is
+- cable discovery and blocking playback (`mouth.py`, from `audio_win.py`)
+
+Not copied:
+
+- The whole-speaker loopback and echo canceller. The ears capture VRChat.exe alone instead, so there's no echo to cancel.
+- RVC voice conversion, which can come later.
+
+Models already downloaded by gmod-agent (`%LOCALAPPDATA%\gmod-agent\models`) are used in place.
 
 ## Build order
 
@@ -228,7 +252,7 @@ Each step works on its own before the next starts.
    - Measure turn speed and the chatbox rate limit.
    - Answer the focus question.
 2. **M1 Voice loop:**
-   - Ears, mouth and echo, plus a fixed reply ("I heard you say ...") to prove the loop end to end.
+   - Ears, mouth and echo, plus a fixed reply ("I heard you say ...") to prove the loop end to end. Built; see M1 findings. The in-game conversation is still to test.
    - Then connect the brain, on events only.
 3. **M2 Eyes:**
    - Detect players and read nameplates, find who's talking, turn to face them, walk up.
@@ -247,4 +271,4 @@ Each step works on its own before the next starts.
 - Does the check-first mute press work for an account in Toggle Mic mode?
 - Which local detector is good enough for VRChat's mixed avatar styles?
 - How should a voice be matched to a nameplate when several people are talking?
-- License: GPL-3.0 to match gmod-agent, or something else?
+- Does the voice loop hold up with real people talking: how fast are replies, and does barge-in fire too easily on noise?
