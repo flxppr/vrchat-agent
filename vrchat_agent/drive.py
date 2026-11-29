@@ -27,7 +27,14 @@ from .oscquery import OscQuery
 PANEL = None   # the operator panel, when running
 
 
-def _report(name: str, fut: Future) -> None:
+def print_emit(kind: str, text: str, **data) -> None:
+    """Default output: the console, plus the panel when one is running."""
+    print("  " + text, flush=True)
+    if PANEL is not None:
+        PANEL.event(kind, text, **data)
+
+
+def _report(name: str, fut: Future, emit=print_emit) -> None:
     def done(f: Future) -> None:
         exc = f.exception()
         if exc is not None:
@@ -36,41 +43,35 @@ def _report(name: str, fut: Future) -> None:
             line = f"{name}: {json.dumps(f.result())}"
         else:
             line = f"{name}: done"
-        print("  " + line, flush=True)
-        if PANEL is not None:
-            PANEL.event("move", line)
+        emit("move", line)
     fut.add_done_callback(done)
 
 
-def execute(driver: Driver, line: str) -> bool:
-    """Run one command. False means quit."""
+def execute(driver: Driver, line: str, emit=print_emit) -> bool:
+    """Run one command, reporting through `emit(kind, text)`. False means quit."""
     parts = line.strip().split(maxsplit=1)
     if not parts:
         return True
     cmd, rest = parts[0].lower(), (parts[1] if len(parts) > 1 else "")
-    nums = [float(x) for x in rest.split()] if cmd not in ("say",) and rest else []
-    flags = rest.lower().split()
 
     if cmd in ("quit", "exit", "q"):
         return False
     if cmd == "stop":
         driver.stop()
-        print("  stopped", flush=True)
+        emit("move", "stopped")
         return True
     if cmd == "panic":
-        print(f"  panic: {json.dumps(driver.panic())}", flush=True)
+        emit("warn", f"panic: {json.dumps(driver.panic())}")
         return True
     if cmd == "status":
-        print(f"  running: {driver.current}  queued: {driver.pending()}  "
-              f"muted: {driver.muted()}", flush=True)
+        emit("info", f"running: {driver.current}  queued: {driver.pending()}")
         return True
     if cmd == "say":
-        print(f"  say: {len(driver.say(rest))} page(s)", flush=True)
-        if PANEL is not None:
-            PANEL.event("said", rest, via="chatbox")
+        emit("said", rest, pages=len(driver.say(rest)), via="chatbox")
         return True
 
     try:
+        nums = [float(x) for x in rest.split()]
         if cmd == "go":
             fut = driver.go(nums[0])
         elif cmd == "walk":
@@ -88,12 +89,16 @@ def execute(driver: Driver, line: str) -> bool:
         elif cmd == "wait":
             fut = driver.pause(nums[0])
         else:
-            print(f"  unknown command {cmd!r} (see `vrchat-agent drive --help`)", flush=True)
+            emit("warn", f"unknown command {cmd!r}: go, walk, back, run, strafe, turn, jump, "
+                         "wait, say, stop, panic")
             return True
     except (IndexError, ValueError):
-        print(f"  {cmd}: needs a number", flush=True)
+        emit("warn", f"{cmd}: needs a number")
         return True
-    _report(line.strip(), fut)
+    except RuntimeError as e:   # e.g. go without the OSC listener
+        emit("warn", f"{cmd}: {e}")
+        return True
+    _report(line.strip(), fut, emit)
     return True
 
 
