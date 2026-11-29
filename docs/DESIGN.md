@@ -36,7 +36,7 @@ Use, grab and drop are VR only.
   - `n` set to false skips the notification sound.
   - The limit is 144 characters and 9 lines.
 - `/chatbox/typing b` turns the typing indicator on or off.
-- The docs give no rate limit. Measure it, and stay at about one message every 2 seconds until then.
+- The docs give no rate limit. M0 found none down to one message every 0.5 s (see M0 findings).
 
 ### Output (we listen on 9001)
 
@@ -47,8 +47,74 @@ Use, grab and drop are VR only.
 
 - **No looking up or down.** There's no vertical look axis, so the camera pitch stays wherever it is. The design keeps the camera level and works from that.
 - **No position.** Nothing tells us where we are in the world. VRChat worlds are Unity asset bundles we can't parse the way gmod-agent parses BSP maps, so there's no map. Movement is local and visual: turn toward a person, walk until they're close.
-- **Unknown: input with the window unfocused.** The docs don't say. Test this first, because focus loss was gmod-agent's worst failure.
-- **Unknown: OSCQuery.** The pages don't mention it. Check whether it's needed for parameter discovery.
+- **No heading.** Nothing gives the direction we face, but the built-in `AngularY` parameter gives the turn rate, and that's enough to turn by an exact angle (see M0 findings).
+
+The two unknowns from the docs are answered below: input works with the window unfocused, and OSCQuery isn't needed.
+
+## M0 findings
+
+Measured 2026-11-29 with VRChat on desktop, in the Home world, with OSC on and the default ports. The tools are `vrchat-agent measure probe|turn|spin|focus|chatbox`.
+
+### OSC round trip
+
+- VRChat sends its built-in avatar parameters on 9001 with no setup: `VelocityX/Y/Z`, `VelocityMagnitude`, `AngularY`, `Grounded`, `Upright` and the rest. A jump and a short walk produced 407 messages in about 3 seconds.
+- The same names are listed in the avatar's OSC config at `%USERPROFILE%\AppData\LocalLow\VRChat\VRChat\OSC\usr_…\Avatars\avtr_….json`.
+- The parameters are VRChat's own measure of what the body did, so the tests check movement without any screen capture.
+- **OSCQuery isn't needed.** Plain 9001 receives everything. VRChat does advertise an OSCQuery service on a random port (its log says so), which could matter later for avatar parameter discovery.
+- VRChat only sends a parameter when it changes, and the values are coarse (`AngularY` peaks land on multiples of 8). Integrate over time; don't trust a single sample.
+
+### Focus
+
+**OSC input works while VRChat is in the background.** In 10 of 10 cycles with Garry's Mod (`gmod.exe`) in front, walking, turning and jumping all registered: `VelocityMagnitude` reached 3.0, `AngularY` peaked at 320–480, and `Grounded` dropped on the jump. Every turn run also worked with the Claude app or a terminal in front, and the probe with VRChat focused worked too. gmod-agent's worst failure doesn't apply here.
+
+### Turning
+
+- **Deadzone.** `LookHorizontal` below about 0.5 does nothing (0.25 and 0.5 gave zero rotation). Above that, speed rises roughly in a straight line:
+
+  | Axis | 0.55 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 |
+  |---|---|---|---|---|---|---|
+  | deg/s (one run) | 27 | 57 | 110 | 165 | 240 | 280 |
+
+- **`AngularY` is in real degrees per second.** The operator pressed Enter each time the screen centre passed a landmark while the avatar spun at full axis. Four laps took 1.74–1.82 s, which is 202°/s, and `AngularY` added up to 363.5° per lap (scale 1.01).
+- **Turn speed isn't stable.** At full axis it was 286°/s in one run (Garry's Mod in front) and 202–210°/s later (Claude app in front), with the same settings. Frame rate is the suspected cause (VRChat runs at a different frame rate when it's in the background), but that isn't confirmed. Either way, a timed turn from a saved speed can be off by 40%.
+- **Closed-loop turning works.** Hold the axis, add up `AngularY` as it arrives, and release when the total plus 12 ms at the current rate reaches the target. VRChat coasts about 3° after release. Over 24 turns of 10–360° in both directions, as measured by `AngularY`:
+
+  | Axis | Mean error | Worst |
+  |---|---|---|
+  | 1.0 | +1.1° | 2.3° |
+  | 0.7 | +0.5° | 1.1° |
+
+  `vrchat-agent turn` does this by default; `--timed` is the open-loop fallback.
+
+### Walking
+
+Speeds in this world (`VelocityMagnitude`; worlds can set their own speeds):
+
+| Input | Speed |
+|---|---|
+| Walk (`Vertical` 1) | 3.0 m/s |
+| Run (`Vertical` 1 + `Run`) | 4.0 m/s |
+| Strafe (`Horizontal` 1) | 3.0 m/s |
+| Walk at `Vertical` 0.5 | 1.33 m/s |
+
+Since `VelocityMagnitude` is live, walking a set distance can be closed-loop the same way as turning.
+
+### Chatbox
+
+- **It works with VRChat in the background**, and all three forms display: `s T F`, `s T` (two arguments) and `s T T` (with the sound).
+- **No rate limit showed up down to 0.5 s.** Each round sent 5 messages at a fixed gap, and the operator checked in a mirror whether the last one (`5/5`) was showing 3 s later. That held at every gap tested:
+
+  | Gap between messages | 3 s | 2 s | 1.5 s | 1.25 s | 1 s | 0.75 s | 0.5 s |
+  |---|---|---|---|---|---|---|---|
+  | Last message shown | yes | yes | yes | yes | yes | yes | yes |
+
+- **What this doesn't prove:**
+  - The test only checks the last message of each round, so VRChat could still drop messages in the middle and show the newest.
+  - It's the local view only. What other players see goes over the network and may be limited separately.
+  - Bursts longer than 5 messages weren't tried.
+- **What the agent does:** at most one chatbox message per second. That's for people to have time to read it more than for VRChat. Long replies are split into 144-character pages.
+- VRChat doesn't log chatbox messages and sends nothing back about them, so this can only be checked by eye or from a second account.
+- On desktop your own chatbox is only visible in a mirror, even with "show my own chatbox" on, and a message fades after a few seconds.
 
 ## Architecture
 
@@ -69,7 +135,7 @@ Use, grab and drop are VR only.
 
 - **`osc`:** A thin sender and listener. Buttons are always released, and axes go back to 0, including after a crash: on exit, a watchdog sends zeros.
 - **`body`:**
-  - Moves in timed steps: walk N seconds, turn N degrees (calibrate turn speed per session), run, jump.
+  - Moves in steps: walk N seconds, turn N degrees (closed loop on `AngularY`, since turn speed drifts), run, jump.
   - Social moves are built from those steps: approach, face, back off, follow, wander.
   - All movement goes through one queue, so the panic stop can clear it.
 - **`ears`:**
@@ -151,8 +217,8 @@ Each step works on its own before the next starts.
 
 ## Open questions
 
-- Does OSC input work while VRChat is unfocused? M0 answers this.
-- What is the chatbox rate limit?
+- Why does turn speed change between runs (frame rate?), and does walk speed change with it? Closed loop works around it either way.
+- Does a crash leave an axis held? `release_all` runs on exit, Ctrl+C and console close, but not on a hard kill; a separate watchdog process would cover that.
 - Which local detector is good enough for VRChat's mixed avatar styles?
 - How should a voice be matched to a nameplate when several people are talking?
 - License: GPL-3.0 to match gmod-agent, or something else?
