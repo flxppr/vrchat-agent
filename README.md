@@ -4,7 +4,7 @@ An AI that hangs out in VRChat. It walks up to people, listens, talks back with 
 
 It's the sibling of [gmod-agent](https://github.com/360900/gmod-agent). That project plays Garry's Mod TTT; this one plays the social game. In VRChat the conversation is the gameplay, so most of the work goes into hearing well, answering fast, and being good company.
 
-> **Status: design stage.** There's no code yet. [docs/DESIGN.md](docs/DESIGN.md) has the plan, the VRChat facts it rests on, and the build order.
+> **Status: M0 (body only).** The OSC layer and a CLI to move and chat work; there's no AI yet. [docs/DESIGN.md](docs/DESIGN.md) has the plan, the VRChat facts it rests on, and the build order.
 
 ## What it should have
 
@@ -55,3 +55,20 @@ It's the sibling of [gmod-agent](https://github.com/360900/gmod-agent). That pro
 - A virtual audio cable, for example VB-CABLE.
 - An NVIDIA GPU, recommended for local speech recognition and vision.
 - A Claude account or API key for the brain.
+
+## Try M0
+
+No AI and no tokens: this only drives the body over OSC. Turn OSC on in VRChat first (Action Menu > Options > OSC > Enabled).
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\pip install -e .[dev]
+.venv\Scripts\vrchat-agent walk 2
+.venv\Scripts\vrchat-agent run 2
+.venv\Scripts\vrchat-agent turn 90
+.venv\Scripts\vrchat-agent jump
+.venv\Scripts\vrchat-agent say "hello from OSC"
+.venv\Scripts\vrchat-agent stop
+```
+
+`vrchat-agent listen` prints what VRChat sends back. `vrchat-agent measure probe|turn|focus|chatbox` runs the M0 tests; results go to `%LOCALAPPDATA%\vrchat-agent\`, and `measure turn` saves the turn calibration that `turn` uses.
